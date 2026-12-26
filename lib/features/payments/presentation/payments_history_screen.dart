@@ -10,6 +10,7 @@ import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/receipt_image.dart';
 import '../../merchants/data/merchant_repository.dart';
 import '../data/payment_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class PaymentsHistoryScreen extends StatefulWidget {
   const PaymentsHistoryScreen({super.key});
@@ -29,8 +30,8 @@ class _PaymentsHistoryScreenState extends State<PaymentsHistoryScreen> {
 
   Future<List<_PaymentHistoryItem>> _loadPayments() async {
     final results = await Future.wait([
-      getIt<PaymentRepository>().getAll(),
-      getIt<MerchantRepository>().getAll(),
+      getIt<PaymentRepository>().getAll(ledgerType: LedgerType.payable),
+      getIt<MerchantRepository>().getAll(ledgerType: LedgerType.payable),
     ]);
     final payments = results[0] as List<Payment>;
     final merchants = results[1] as List<Merchant>;

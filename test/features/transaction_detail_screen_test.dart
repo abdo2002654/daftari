@@ -16,6 +16,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class _PendingPdfBuilder extends TransactionPdfBuilder {
   _PendingPdfBuilder(this.completer);
@@ -62,7 +63,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final merchant = await merchants.create('مقهى Coffee');
+    final merchant = await merchants.create(
+      'مقهى Coffee',
+      ledgerType: LedgerType.payable,
+    );
     final debt = await debts.create(
       merchantId: merchant.id,
       amount: 833,
@@ -71,6 +75,7 @@ void main() {
       items: const [
         DebtItemInput(name: 'قهوة Coffee', quantityMilli: 2500, unitPrice: 333),
       ],
+      ledgerType: LedgerType.payable,
     );
     await tester.pumpWidget(
       _app(debt.id, isDebt: true, locale: const Locale('ar')),
@@ -116,12 +121,16 @@ void main() {
   testWidgets('payment detail shows its own amount and no items table', (
     tester,
   ) async {
-    final merchant = await merchants.create('Payment Store');
+    final merchant = await merchants.create(
+      'Payment Store',
+      ledgerType: LedgerType.payable,
+    );
     final payment = await payments.create(
       merchantId: merchant.id,
       amount: 250,
       description: 'Paid in cash',
       transactionDate: DateTime(2026, 3, 5),
+      ledgerType: LedgerType.payable,
     );
     await tester.pumpWidget(
       _app(payment.id, isDebt: false, locale: const Locale('en')),
@@ -145,16 +154,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('receivable transaction derives its ledger and label', (
+    tester,
+  ) async {
+    final merchant = await merchants.create(
+      'Receivable Customer',
+      ledgerType: LedgerType.receivable,
+    );
+    final debt = await debts.create(
+      merchantId: merchant.id,
+      amount: 500,
+      description: 'Credit',
+      ledgerType: LedgerType.receivable,
+    );
+
+    await tester.pumpWidget(
+      _app(debt.id, isDebt: true, locale: const Locale('ar')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('بيع بالآجل'), findsOneWidget);
+    expect(find.text('Receivable Customer'), findsOneWidget);
+  });
+
   testWidgets('archived detail is read-only and sharing shows progress', (
     tester,
   ) async {
-    final merchant = await merchants.create('Archived Store');
+    final merchant = await merchants.create(
+      'Archived Store',
+      ledgerType: LedgerType.payable,
+    );
     final debt = await debts.create(
       merchantId: merchant.id,
       amount: 50,
       items: const [
         DebtItemInput(name: 'Tea', quantityMilli: 1000, unitPrice: 50),
       ],
+      ledgerType: LedgerType.payable,
     );
     await (database.update(database.debts)
           ..where((table) => table.id.equals(debt.id)))

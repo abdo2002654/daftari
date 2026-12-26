@@ -9,6 +9,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late AppDatabase database;
@@ -36,7 +37,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Current Store');
+    final merchant = await merchants.create('Current Store', ledgerType: LedgerType.payable);
     await tester.pumpWidget(_app(merchant.id));
     await tester.pumpAndSettle();
 
@@ -90,7 +91,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Edit Store');
+    final merchant = await merchants.create('Edit Store', ledgerType: LedgerType.payable);
     await tester.pumpWidget(_app(merchant.id));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تفاصيل المنتجات (اختياري)'));
@@ -151,8 +152,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Legacy Store');
-    final debt = await debts.create(merchantId: merchant.id, amount: 500);
+    final merchant = await merchants.create('Legacy Store', ledgerType: LedgerType.payable);
+    final debt = await debts.create(merchantId: merchant.id, amount: 500, ledgerType: LedgerType.payable);
     await tester.pumpWidget(_app(merchant.id, debtId: debt.id));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تفاصيل المنتجات (اختياري)'));

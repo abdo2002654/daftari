@@ -25,30 +25,68 @@ import '../data/statement_export_service.dart';
 import 'merchant_detail_cubit.dart';
 import 'merchant_transaction_card.dart';
 import 'rename_merchant_dialog.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class MerchantDetailScreen extends StatelessWidget {
-  const MerchantDetailScreen({super.key, required this.merchantId});
+  const MerchantDetailScreen({
+    super.key,
+    required this.merchantId,
+    this.ledgerType,
+  });
 
   final int merchantId;
+  final LedgerType? ledgerType;
 
   @override
   Widget build(BuildContext context) {
+    if (ledgerType != null) {
+      return _buildForLedger(context, ledgerType!);
+    }
+    return FutureBuilder<Merchant?>(
+      future: getIt<MerchantRepository>().getById(merchantId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final merchant = snapshot.data;
+        if (snapshot.hasError || merchant == null) {
+          return const Scaffold(
+            body: Center(child: Text('Unable to determine merchant ledger')),
+          );
+        }
+        final resolvedLedger = LedgerType.fromDatabaseName(merchant.ledgerType);
+        return _buildForLedger(context, resolvedLedger);
+      },
+    );
+  }
+
+  Widget _buildForLedger(BuildContext context, LedgerType resolvedLedger) {
     return BlocProvider(
       create: (_) => MerchantDetailCubit(
         merchantId: merchantId,
         merchantRepository: getIt<MerchantRepository>(),
         debtRepository: getIt<DebtRepository>(),
         paymentRepository: getIt<PaymentRepository>(),
+        ledgerType: resolvedLedger,
       )..load(),
-      child: _MerchantDetailView(merchantId: merchantId),
+      child: _MerchantDetailView(
+        merchantId: merchantId,
+        ledgerType: resolvedLedger,
+      ),
     );
   }
 }
 
 class _MerchantDetailView extends StatefulWidget {
-  const _MerchantDetailView({required this.merchantId});
+  const _MerchantDetailView({
+    required this.merchantId,
+    required this.ledgerType,
+  });
 
   final int merchantId;
+  final LedgerType ledgerType;
 
   @override
   State<_MerchantDetailView> createState() => _MerchantDetailViewState();
@@ -70,42 +108,41 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
         ),
         actions: [
           IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Color(0x55020617)
-                      : Color.fromARGB(25, 70, 126, 115),
-                  foregroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white
-                      : Color(0xFF020617),
-                ),
-                tooltip: l10n.amountNotifications,
-                onPressed: () {
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Color(0x55020617)
+                  : Color.fromARGB(25, 70, 126, 115),
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white
+                  : Color(0xFF020617),
+            ),
+            tooltip: l10n.amountNotifications,
+            onPressed: () {
               final merchant = context
                   .read<MerchantDetailCubit>()
                   .state
                   ?.merchant;
               if (merchant != null) _renameMerchant(context, merchant);
             },
-                icon: const Icon(Icons.edit_outlined)
-              ),
+            icon: const Icon(Icons.edit_outlined),
+          ),
 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: IconButton.filled(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Theme.of(context).brightness == Brightness.dark
-                        ? Color(0xFFDC2626)
-                        : Color(0xFFFFA5A5),
-                    foregroundColor: Theme.of(context).brightness == Brightness.dark
-                        ? Color(0xFFFFFFFF)
-                        : Color(0xFFDC2626),
-                  ),
-                  tooltip: l10n.amountNotifications,
-                  onPressed: () =>  _confirmMerchantDelete(context),
-                  icon: const Icon(Icons.delete_outline)
-                ),
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Color(0xFFDC2626)
+                    : Color(0xFFFFA5A5),
+                foregroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Color(0xFFFFFFFF)
+                    : Color(0xFFDC2626),
+              ),
+              tooltip: l10n.amountNotifications,
+              onPressed: () => _confirmMerchantDelete(context),
+              icon: const Icon(Icons.delete_outline),
+            ),
           ),
-         
         ],
       ),
       body: BlocBuilder<MerchantDetailCubit, MerchantDetailState?>(
@@ -118,7 +155,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
               : state.balance < 0
               ? l10n.credit
               : l10n.settled;
-          final statusColor =state.balance > 0
+          final statusColor = state.balance > 0
               ? Theme.of(context).colorScheme.error
               : state.balance < 0
               ? Theme.of(context).brightness == Brightness.dark
@@ -140,9 +177,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
                     Text(
                       state.merchant.name,
                       style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w900,
-                          ),
+                          ?.copyWith(fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 8),
                     AnimatedMoneyText(
@@ -272,14 +307,15 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
                       const SizedBox(height: 32),
                       FilledButton(
                         style: FilledButton.styleFrom(
-                          backgroundColor: Theme.of(context).brightness == Brightness.dark
+                          backgroundColor:
+                              Theme.of(context).brightness == Brightness.dark
                               ? Color(0xFFFDE68A)
                               : Color(0xFFD97706),
                         ),
                         onPressed: () => _pushAndReload(context, '/debts/new'),
                         child: Text(l10n.startNewDebt),
                       ),
-                    ]
+                    ],
                   ),
                 );
               }
@@ -399,6 +435,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
       final preview = await repository.previewSettlement(
         merchantId: merchantId,
         paymentId: paymentId,
+        ledgerType: widget.ledgerType,
       );
       if (!context.mounted) return;
       if (preview == null) {
@@ -445,7 +482,10 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
       );
       if (confirmed != true || !context.mounted) return;
 
-      final batch = await repository.archiveSettlement(preview);
+      final batch = await repository.archiveSettlement(
+        preview,
+        ledgerType: widget.ledgerType,
+      );
       if (!context.mounted) return;
       await context.read<MerchantDetailCubit>().load();
       if (!context.mounted) return;
@@ -471,7 +511,10 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
   Future<void> _undoArchive(BuildContext context, int batchId) async {
     final l10n = AppLocalizations.of(context)!;
     try {
-      await getIt<ArchiveRepository>().restoreBatch(batchId);
+      await getIt<ArchiveRepository>().restoreBatch(
+        batchId,
+        ledgerType: widget.ledgerType,
+      );
       if (!context.mounted) return;
       await context.read<MerchantDetailCubit>().load();
       if (!context.mounted) return;
@@ -525,7 +568,11 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
     if (name == null || !context.mounted) return;
 
     try {
-      await getIt<MerchantRepository>().rename(merchant.id, name);
+      await getIt<MerchantRepository>().rename(
+        merchant.id,
+        name,
+        ledgerType: widget.ledgerType,
+      );
       if (!context.mounted) return;
       await context.read<MerchantDetailCubit>().load();
     } catch (error, stackTrace) {
@@ -545,7 +592,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
     final repository = getIt<MerchantRepository>();
     late final List<Merchant> merchants;
     try {
-      merchants = await repository.getAll();
+      merchants = await repository.getAll(ledgerType: widget.ledgerType);
     } catch (error, stackTrace) {
       debugPrint('Loading merchants for merge failed: $error\n$stackTrace');
       if (!context.mounted) return;
@@ -620,6 +667,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
       final preview = await repository.previewMerge(
         targetMerchantId: targetMerchant.id,
         sourceMerchantId: sourceMerchant.id,
+        ledgerType: widget.ledgerType,
       );
       if (!context.mounted) return;
       final balanceLabel = preview.resultingBalance > 0
@@ -664,6 +712,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
       await repository.mergeInto(
         targetMerchantId: targetMerchant.id,
         sourceMerchantId: sourceMerchant.id,
+        ledgerType: widget.ledgerType,
       );
       if (!context.mounted) return;
       await context.read<MerchantDetailCubit>().load();
@@ -733,12 +782,21 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
     if (confirmed != true || !context.mounted) return;
 
     if (isDebt) {
-      await getIt<DebtRepository>().delete(entry.id);
+      await getIt<DebtRepository>().delete(
+        entry.id,
+        ledgerType: widget.ledgerType,
+      );
     } else {
-      await getIt<PaymentRepository>().delete(entry.id);
+      await getIt<PaymentRepository>().delete(
+        entry.id,
+        ledgerType: widget.ledgerType,
+      );
       await ReceiptService().deleteIfUnused(
         receiptPath: item.receiptPath,
-        isStillUsed: (path) => getIt<PaymentRepository>().isReceiptUsed(path),
+        isStillUsed: (path) => getIt<PaymentRepository>().isReceiptUsed(
+          path,
+          ledgerType: widget.ledgerType,
+        ),
       );
     }
     if (!context.mounted) return;
@@ -767,7 +825,10 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
     if (confirmed != true || !context.mounted) return;
 
     try {
-      await getIt<MerchantRepository>().deleteIfUnused(merchantId);
+      await getIt<MerchantRepository>().deleteIfUnused(
+        merchantId,
+        ledgerType: widget.ledgerType,
+      );
       if (context.mounted) context.pop();
     } on StateError {
       if (!context.mounted) return;

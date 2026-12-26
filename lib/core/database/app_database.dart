@@ -12,6 +12,12 @@ class Merchants extends Table {
   TextColumn get name => text()();
   TextColumn get normalizedName => text()();
   TextColumn get createdAt => text()();
+  TextColumn get ledgerType => text()
+      .withDefault(const Constant('payable'))
+      .check(
+        const CustomExpression("ledger_type IN ('payable', 'receivable')"),
+      )();
+  TextColumn get phone => text().nullable()();
 }
 
 @DataClassName('ArchiveBatch')
@@ -31,7 +37,8 @@ class Debts extends Table {
   IntColumn get archiveBatchId =>
       integer().nullable().references(ArchiveBatches, #id)();
   TextColumn get archivedAt => text().nullable()();
-  IntColumn get amount => integer().check(amount.isBiggerOrEqualValue(0))();
+  IntColumn get amount =>
+      integer().check(const CustomExpression('amount >= 0'))();
   TextColumn get description => text().nullable()();
   TextColumn get createdAt => text()();
   TextColumn get transactionDate => text().withDefault(const Constant(''))();
@@ -41,11 +48,8 @@ class Debts extends Table {
 
 class DebtItems extends Table {
   IntColumn get id => integer().autoIncrement()();
-  IntColumn get debtId => integer().references(
-    Debts,
-    #id,
-    onDelete: KeyAction.cascade,
-  )();
+  IntColumn get debtId =>
+      integer().references(Debts, #id, onDelete: KeyAction.cascade)();
   IntColumn get position => integer()();
   TextColumn get name => text()();
   TextColumn get normalizedName => text()();
@@ -61,7 +65,8 @@ class Payments extends Table {
   IntColumn get archiveBatchId =>
       integer().nullable().references(ArchiveBatches, #id)();
   TextColumn get archivedAt => text().nullable()();
-  IntColumn get amount => integer().check(amount.isBiggerOrEqualValue(0))();
+  IntColumn get amount =>
+      integer().check(const CustomExpression('amount >= 0'))();
   TextColumn get description => text().nullable()();
   TextColumn get receiptPath => text().nullable()();
   TextColumn get createdAt => text()();
@@ -72,7 +77,7 @@ class Payments extends Table {
 
 @DriftDatabase(tables: [Merchants, ArchiveBatches, Debts, DebtItems, Payments])
 class AppDatabase extends _$AppDatabase {
-  static const int schemaVersionNumber = 7;
+  static const int schemaVersionNumber = 8;
 
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
@@ -91,6 +96,10 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'CREATE INDEX IF NOT EXISTS idx_merchants_normalized_name '
           'ON merchants (normalized_name)',
+        );
+        await customStatement(
+          'CREATE INDEX IF NOT EXISTS idx_merchants_ledger_type '
+          'ON merchants (ledger_type)',
         );
         await customStatement(
           'CREATE INDEX IF NOT EXISTS idx_debts_merchant_created '
@@ -160,6 +169,18 @@ class AppDatabase extends _$AppDatabase {
         if (from < 7) {
           await m.createTable(debtItems);
           await _createDebtItemIndexes();
+        }
+        if (from < 8) {
+          await m.addColumn(merchants, merchants.ledgerType);
+          await m.addColumn(merchants, merchants.phone);
+          await customStatement(
+            "UPDATE merchants SET ledger_type = 'payable' "
+            "WHERE ledger_type IS NULL OR ledger_type NOT IN ('payable', 'receivable')",
+          );
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_merchants_ledger_type '
+            'ON merchants (ledger_type)',
+          );
         }
       },
     );

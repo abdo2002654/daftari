@@ -10,6 +10,7 @@ import '../../../core/widgets/receipt_image.dart';
 import '../data/archive_repository.dart';
 import '../data/archive_service.dart';
 import '../../merchants/presentation/merchant_transaction_card.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class ArchiveBatchScreen extends StatefulWidget {
   const ArchiveBatchScreen({super.key, required this.batchId});
@@ -30,7 +31,7 @@ class _ArchiveBatchScreenState extends State<ArchiveBatchScreen> {
   }
 
   void _load() {
-    _details = getIt<ArchiveRepository>().batchDetails(widget.batchId);
+    _details = getIt<ArchiveRepository>().batchDetails(widget.batchId, ledgerType: LedgerType.payable);
   }
 
   String _date(String value, String locale) {
@@ -164,7 +165,7 @@ class _ArchiveBatchScreenState extends State<ArchiveBatchScreen> {
     if (confirmed != true || !context.mounted) return;
 
     try {
-      await getIt<ArchiveRepository>().restoreBatch(widget.batchId);
+      await getIt<ArchiveRepository>().restoreBatch(widget.batchId, ledgerType: LedgerType.payable);
       if (!context.mounted) return;
       ScaffoldMessenger.of(
         context,

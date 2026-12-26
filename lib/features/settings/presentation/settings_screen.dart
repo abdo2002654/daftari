@@ -9,6 +9,8 @@ import '../../../core/di/service_locator.dart';
 import '../../archive/data/archive_repository.dart';
 import '../../app_lock/data/app_lock_service.dart';
 import '../../backup/data/backup_service.dart';
+import '../../../core/navigation/start_tab_service.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -26,6 +28,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _lockDelaySeconds = 0;
   int _archiveBatchCount = 0;
   bool _loading = true;
+  StartTabPreference _startTab = StartTabPreference.lastUsed;
+  String _storeName = '';
 
   @override
   void initState() {
@@ -36,7 +40,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadArchiveBatchCount() async {
     try {
-      final count = await getIt<ArchiveRepository>().batchCount();
+      final count = await getIt<ArchiveRepository>().batchCount(
+        ledgerType: LedgerType.payable,
+      );
       if (mounted) setState(() => _archiveBatchCount = count);
     } catch (error, stackTrace) {
       FlutterError.reportError(
@@ -63,10 +69,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadPreferences() async {
     final enabled = await _appLockService.isEnabled();
     final delay = await _appLockService.lockDelaySeconds();
+    final startTab = await StartTabService.getPreference();
+    final preferences = await SharedPreferences.getInstance();
+    final storeName = preferences.getString('store_name') ?? '';
     if (!mounted) return;
     setState(() {
       _appLockEnabled = enabled;
       _lockDelaySeconds = delay;
+      _startTab = startTab;
+      _storeName = storeName;
       _loading = false;
     });
   }
@@ -247,6 +258,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const Divider(height: 1),
                       ListTile(
+                        title: Text(l10n.startTab),
+                        trailing: DropdownButton<StartTabPreference>(
+                          value: _startTab,
+                          underline: const SizedBox.shrink(),
+                          items: [
+                            DropdownMenuItem(
+                              value: StartTabPreference.merchants,
+                              child: Text(l10n.startTabMerchants),
+                            ),
+                            DropdownMenuItem(
+                              value: StartTabPreference.customers,
+                              child: Text(l10n.startTabCustomers),
+                            ),
+                            DropdownMenuItem(
+                              value: StartTabPreference.lastUsed,
+                              child: Text(l10n.startTabLastUsed),
+                            ),
+                          ],
+                          onChanged: (value) async {
+                            if (value == null) return;
+                            await StartTabService.setPreference(value);
+                            if (!mounted) return;
+                            setState(() => _startTab = value);
+                          },
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        title: Text(l10n.storeName),
+                        subtitle: TextField(
+                          controller: TextEditingController(text: _storeName),
+                          maxLength: 60,
+                          onChanged: (value) async {
+                            final preferences =
+                                await SharedPreferences.getInstance();
+                            await preferences.setString('store_name', value);
+                            if (mounted) setState(() => _storeName = value);
+                          },
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
                         title: Text(l10n.theme),
                         trailing: DropdownButton<ThemeMode>(
                           value: themeMode,
@@ -352,9 +405,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.menu_book_outlined),
                     title: Text(l10n.onboardingGuide),
-                    onTap: () => context.push<void>(
-                      '/onboarding?replay=true',
-                    ),
+                    onTap: () => context.push<void>('/onboarding?replay=true'),
                   ),
                 ),
                 const SizedBox(height: 12),

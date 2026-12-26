@@ -16,18 +16,19 @@ class StatementExportService {
   Future<Uint8List> buildPdf({
     required MerchantDetailState state,
     required Locale locale,
+    String? storeName,
   }) async {
     await initializeDateFormatting(locale.languageCode, null);
     final googleSansData = await rootBundle.load('assets/fonts/sans.ttf');
-    final cairoBoldData = await rootBundle.load(
-      'assets/fonts/Cairo/Cairo-Bold.ttf',
+    final tajawalBoldData = await rootBundle.load(
+      'assets/fonts/Tajawal/Tajawal-Bold.ttf',
     );
     final isArabic = locale.languageCode == 'ar';
     final googleSans = pw.Font.ttf(googleSansData);
-    final cairoBold = pw.Font.ttf(cairoBoldData);
-    final font = isArabic ? cairoBold : googleSans;
+    final tajawalBold = pw.Font.ttf(tajawalBoldData);
+    final font = isArabic ? tajawalBold : googleSans;
     final boldFont = font;
-    final fontFallback = isArabic ? [googleSans] : [cairoBold];
+    final fontFallback = isArabic ? [googleSans] : [tajawalBold];
     final document = pw.Document();
     final generationDate = DateFormat.yMMMd(
       locale.languageCode,
@@ -141,8 +142,17 @@ class StatementExportService {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
+                if (storeName != null && storeName.trim().isNotEmpty)
+                  pw.Text(
+                    storeName.trim(),
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 16,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
                 pw.Text(
-                  state.merchant.name,
+                  '${isArabic ? 'كشف حساب' : 'Statement'} - ${state.merchant.name}',
                   style: pw.TextStyle(
                     font: font,
                     fontSize: 18,
@@ -182,8 +192,13 @@ class StatementExportService {
   Future<File> createStatementFile({
     required MerchantDetailState state,
     required Locale locale,
+    String? storeName,
   }) async {
-    final bytes = await buildPdf(state: state, locale: locale);
+    final bytes = await buildPdf(
+      state: state,
+      locale: locale,
+      storeName: storeName,
+    );
     final documents = await getApplicationDocumentsDirectory();
     final safeName = state.merchant.name
         .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_')
@@ -198,8 +213,13 @@ class StatementExportService {
   Future<void> shareStatement({
     required MerchantDetailState state,
     required Locale locale,
+    String? storeName,
   }) async {
-    final file = await createStatementFile(state: state, locale: locale);
+    final file = await createStatementFile(
+      state: state,
+      locale: locale,
+      storeName: storeName,
+    );
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path)],

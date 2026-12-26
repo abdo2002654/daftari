@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/database/app_database.dart';
 import '../../debts/data/debt_repository.dart';
 import '../data/merchant_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class MerchantListState {
   const MerchantListState({
@@ -17,17 +18,22 @@ class MerchantListState {
 }
 
 class MerchantsCubit extends Cubit<MerchantListState?> {
-  MerchantsCubit(this.repository, this.debtRepository) : super(null);
+  MerchantsCubit(this.repository, this.debtRepository, this.ledgerType)
+    : super(null);
 
   final MerchantRepository repository;
   final DebtRepository debtRepository;
+  final LedgerType ledgerType;
 
   Future<void> load([String query = '']) async {
-    final merchants = await repository.search(query);
-    final debts = await debtRepository.getAll();
+    final merchants = await repository.search(query, ledgerType: ledgerType);
+    final debts = await debtRepository.getAll(ledgerType: ledgerType);
     final balances = <int, int>{};
     for (final merchant in merchants) {
-      balances[merchant.id] = await repository.balanceFor(merchant.id);
+      balances[merchant.id] = await repository.balanceFor(
+        merchant.id,
+        ledgerType: ledgerType,
+      );
     }
     emit(
       MerchantListState(

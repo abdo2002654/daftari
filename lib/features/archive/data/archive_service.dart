@@ -4,6 +4,7 @@ import '../../../core/storage/receipt_service.dart';
 import '../../backup/data/backup_service.dart';
 import '../../payments/data/payment_repository.dart';
 import 'archive_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class ArchiveBackupException implements Exception {
   const ArchiveBackupException(this.cause);
@@ -32,12 +33,15 @@ class ArchiveService {
       throw ArchiveBackupException(error);
     }
 
-    final receiptPaths = await repository.deleteBatchPermanently(batchId);
+    final receiptPaths = await repository.deleteBatchPermanently(batchId, ledgerType: LedgerType.payable);
     for (final receiptPath in receiptPaths) {
       try {
         await receiptService.deleteIfUnused(
           receiptPath: receiptPath,
-          isStillUsed: paymentRepository.isReceiptUsed,
+          isStillUsed: (path) => paymentRepository.isReceiptUsed(
+            path,
+            ledgerType: LedgerType.payable,
+          ),
         );
       } catch (error, stackTrace) {
         debugPrint(

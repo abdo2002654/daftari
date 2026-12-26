@@ -1,4 +1,5 @@
 import 'package:daftari/core/database/app_database.dart';
+import 'package:daftari/core/domain/ledger_mismatch_exception.dart';
 import 'package:daftari/features/archive/data/archive_repository.dart';
 import 'package:daftari/features/debts/data/debt_repository.dart';
 import 'package:daftari/features/debts/domain/debt_item.dart';
@@ -6,6 +7,7 @@ import 'package:daftari/features/merchants/data/merchant_repository.dart';
 import 'package:daftari/features/payments/data/payment_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late AppDatabase database;
@@ -25,38 +27,37 @@ void main() {
   test(
     'normalized names match suggestions without merging merchants',
     () async {
-      final first = await merchants.create('  Omar   Store ');
-      final second = await merchants.create('Omar Store');
+      final first = await merchants.create('  Omar   Store ', ledgerType: LedgerType.payable);
+      final second = await merchants.create('Omar Store', ledgerType: LedgerType.payable);
 
       expect(second.id, isNot(first.id));
-      expect(await merchants.findMatches('OMAR Store'), hasLength(2));
-      expect(await merchants.getAll(), hasLength(2));
+      expect(await merchants.findMatches('OMAR Store', ledgerType: LedgerType.payable), hasLength(2));
+      expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(2));
     },
   );
 
   test('merchant with debt cannot be deleted', () async {
-    final merchant = await merchants.create('Omar Store');
+    final merchant = await merchants.create('Omar Store', ledgerType: LedgerType.payable);
     await debts.create(
       merchantId: merchant.id,
       amount: 100,
-      description: 'Test debt',
-    );
+      description: 'Test debt', ledgerType: LedgerType.payable);
 
-    await expectLater(merchants.deleteIfUnused(merchant.id), throwsStateError);
-    expect(await merchants.getAll(), hasLength(1));
+    await expectLater(merchants.deleteIfUnused(merchant.id, ledgerType: LedgerType.payable), throwsStateError);
+    expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(1));
   });
 
   test('unused merchant can be deleted', () async {
-    final merchant = await merchants.create('Unused Store');
-    await merchants.deleteIfUnused(merchant.id);
-    expect(await merchants.getAll(), isEmpty);
+    final merchant = await merchants.create('Unused Store', ledgerType: LedgerType.payable);
+    await merchants.deleteIfUnused(merchant.id, ledgerType: LedgerType.payable);
+    expect(await merchants.getAll(ledgerType: LedgerType.payable), isEmpty);
   });
 
   test('rename updates both merchant name and normalized name', () async {
-    final merchant = await merchants.create('Old Name');
-    await merchants.rename(merchant.id, '  New   Name  ');
+    final merchant = await merchants.create('Old Name', ledgerType: LedgerType.payable);
+    await merchants.rename(merchant.id, '  New   Name  ', ledgerType: LedgerType.payable);
 
-    final renamed = (await merchants.getAll()).single;
+    final renamed = (await merchants.getAll(ledgerType: LedgerType.payable)).single;
     expect(renamed.name, 'New Name');
     expect(renamed.normalizedName, 'new name');
   });
@@ -64,52 +65,101 @@ void main() {
   test(
     'rename can match another merchant without merging their records',
     () async {
-      final merchant = await merchants.create('Old Name');
-      final otherMerchant = await merchants.create('Existing Name');
-      final debt = await debts.create(merchantId: merchant.id, amount: 10);
+      final merchant = await merchants.create('Old Name', ledgerType: LedgerType.payable);
+      final otherMerchant = await merchants.create('Existing Name', ledgerType: LedgerType.payable);
+      final debt = await debts.create(merchantId: merchant.id, amount: 10, ledgerType: LedgerType.payable);
       final otherDebt = await debts.create(
         merchantId: otherMerchant.id,
-        amount: 20,
-      );
+        amount: 20, ledgerType: LedgerType.payable);
 
-      await merchants.rename(merchant.id, '  Existing   Name ');
+      await merchants.rename(merchant.id, '  Existing   Name ', ledgerType: LedgerType.payable);
 
-      final matches = await merchants.findMatches('Existing Name');
+      final matches = await merchants.findMatches('Existing Name', ledgerType: LedgerType.payable);
       expect(matches, hasLength(2));
       expect(matches.map((item) => item.id).toSet(), {
         merchant.id,
         otherMerchant.id,
       });
-      expect((await debts.forMerchant(merchant.id)).single.id, debt.id);
+      expect((await debts.forMerchant(merchant.id, ledgerType: LedgerType.payable)).single.id, debt.id);
       expect(
-        (await debts.forMerchant(otherMerchant.id)).single.id,
+        (await debts.forMerchant(otherMerchant.id, ledgerType: LedgerType.payable)).single.id,
         otherDebt.id,
       );
     },
   );
 
+  test('merchant searches and matches are isolated by ledger', () async {
+    final payable = await merchants.create(
+      'Shared Name',
+      ledgerType: LedgerType.payable,
+    );
+    final receivable = await merchants.create(
+      'Shared Name',
+      ledgerType: LedgerType.receivable,
+    );
+
+    expect(
+      await merchants.findMatches(
+        'Shared Name',
+        ledgerType: LedgerType.payable,
+      ),
+      [payable],
+    );
+    expect(
+      await merchants.findMatches(
+        'Shared Name',
+        ledgerType: LedgerType.receivable,
+      ),
+      [receivable],
+    );
+  });
+
+  test('cross-ledger merchant merge is rejected', () async {
+    final payable = await merchants.create(
+      'Payable Person',
+      ledgerType: LedgerType.payable,
+    );
+    final receivable = await merchants.create(
+      'Receivable Person',
+      ledgerType: LedgerType.receivable,
+    );
+
+    await expectLater(
+      merchants.previewMerge(
+        targetMerchantId: payable.id,
+        sourceMerchantId: receivable.id,
+        ledgerType: LedgerType.payable,
+      ),
+      throwsA(isA<LedgerMismatchException>()),
+    );
+  });
+
   test(
     'most indebted merchants are positive, ordered, and limited to three',
     () async {
-      final first = await merchants.create('First');
-      final second = await merchants.create('Second');
-      final third = await merchants.create('Third');
-      final fourth = await merchants.create('Fourth');
-      final credit = await merchants.create('Credit');
+      final first = await merchants.create('First', ledgerType: LedgerType.payable);
+      final second = await merchants.create('Second', ledgerType: LedgerType.payable);
+      final third = await merchants.create('Third', ledgerType: LedgerType.payable);
+      final fourth = await merchants.create('Fourth', ledgerType: LedgerType.payable);
+      final credit = await merchants.create('Credit', ledgerType: LedgerType.payable);
 
-      await debts.create(merchantId: first.id, amount: 400);
-      await debts.create(merchantId: second.id, amount: 300);
-      await debts.create(merchantId: third.id, amount: 200);
-      await debts.create(merchantId: fourth.id, amount: 100);
-      await debts.create(merchantId: credit.id, amount: 10);
-      await payments.create(merchantId: credit.id, amount: 20);
+      await debts.create(merchantId: first.id, amount: 400, ledgerType: LedgerType.payable);
+      await debts.create(merchantId: second.id, amount: 300, ledgerType: LedgerType.payable);
+      await debts.create(merchantId: third.id, amount: 200, ledgerType: LedgerType.payable);
+      await debts.create(merchantId: fourth.id, amount: 100, ledgerType: LedgerType.payable);
+      await debts.create(merchantId: credit.id, amount: 10, ledgerType: LedgerType.payable);
+      await payments.create(merchantId: credit.id, amount: 20, ledgerType: LedgerType.payable);
 
       final balances = merchants.calculateBalances(
-        merchants: await merchants.getAll(),
-        debts: await debts.getAll(),
-        payments: await payments.getAll(),
+        merchants: await merchants.getAll(ledgerType: LedgerType.payable),
+        debts: await debts.getAll(ledgerType: LedgerType.payable),
+        payments: await payments.getAll(ledgerType: LedgerType.payable),
+        ledgerType: LedgerType.payable,
       );
-      final result = merchants.mostIndebted(balances);
+      final result = merchants.mostIndebted(
+        balances,
+        ledgerType: LedgerType.payable,
+      );
 
       expect(result.map((item) => item.merchant.name), [
         'First',
@@ -120,9 +170,9 @@ void main() {
   );
 
   test('merge preserves balance, records, and transaction fields', () async {
-    final target = await merchants.create('Target Store');
-    final source = await merchants.create('Source Store');
-    final targetDebt = await debts.create(merchantId: target.id, amount: 100);
+    final target = await merchants.create('Target Store', ledgerType: LedgerType.payable);
+    final source = await merchants.create('Source Store', ledgerType: LedgerType.payable);
+    final targetDebt = await debts.create(merchantId: target.id, amount: 100, ledgerType: LedgerType.payable);
     final sourceDebt = await debts.create(
       merchantId: source.id,
       amount: 50,
@@ -130,33 +180,29 @@ void main() {
       transactionDate: DateTime(2024, 3, 10),
       items: const [
         DebtItemInput(name: 'Tea', quantityMilli: 1000, unitPrice: 50),
-      ],
-    );
+      ], ledgerType: LedgerType.payable);
     final sourcePayment = await payments.create(
       merchantId: source.id,
       amount: 20,
       description: 'Unchanged payment note',
       receiptPath: 'receipt.jpg',
-      transactionDate: DateTime(2024, 3, 11),
-    );
+      transactionDate: DateTime(2024, 3, 11), ledgerType: LedgerType.payable);
 
     final preview = await merchants.previewMerge(
       targetMerchantId: target.id,
-      sourceMerchantId: source.id,
-    );
+      sourceMerchantId: source.id, ledgerType: LedgerType.payable);
     expect(preview.debtCount, 1);
     expect(preview.paymentCount, 1);
     expect(preview.resultingBalance, 130);
 
     await merchants.mergeInto(
       targetMerchantId: target.id,
-      sourceMerchantId: source.id,
-    );
+      sourceMerchantId: source.id, ledgerType: LedgerType.payable);
 
-    expect(await merchants.balanceFor(target.id), 130);
-    expect(await debts.forMerchant(target.id), hasLength(2));
-    expect(await payments.forMerchant(target.id), hasLength(1));
-    expect(await merchants.getAll(), hasLength(1));
+    expect(await merchants.balanceFor(target.id, ledgerType: LedgerType.payable), 130);
+    expect(await debts.forMerchant(target.id, ledgerType: LedgerType.payable), hasLength(2));
+    expect(await payments.forMerchant(target.id, ledgerType: LedgerType.payable), hasLength(1));
+    expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(1));
     final mergedSourceDebt = await (database.select(
       database.debts,
     )..where((table) => table.id.equals(sourceDebt.id))).getSingle();
@@ -188,30 +234,26 @@ void main() {
   test(
     'merge rolls back record reassignment if deleting source fails',
     () async {
-      final target = await merchants.create('Target Store');
-      final source = await merchants.create('Source Store');
-      final debt = await debts.create(merchantId: source.id, amount: 50);
+      final target = await merchants.create('Target Store', ledgerType: LedgerType.payable);
+      final source = await merchants.create('Source Store', ledgerType: LedgerType.payable);
+      final debt = await debts.create(merchantId: source.id, amount: 50, ledgerType: LedgerType.payable);
       final payment = await payments.create(
         merchantId: source.id,
         amount: 20,
-        receiptPath: 'receipt.jpg',
-      );
+        receiptPath: 'receipt.jpg', ledgerType: LedgerType.payable);
       final archivedDebt = await debts.create(
         merchantId: source.id,
         amount: 10,
-        transactionDate: DateTime(2020, 9, 1),
-      );
+        transactionDate: DateTime(2020, 9, 1), ledgerType: LedgerType.payable);
       final archivedPayment = await payments.create(
         merchantId: source.id,
         amount: 10,
-        transactionDate: DateTime(2020, 9, 2),
-      );
+        transactionDate: DateTime(2020, 9, 2), ledgerType: LedgerType.payable);
       final archiveRepository = ArchiveRepository(database);
       final archivePreview = await archiveRepository.previewSettlement(
         merchantId: source.id,
-        paymentId: archivedPayment.id,
-      );
-      final batch = await archiveRepository.archiveSettlement(archivePreview!);
+        paymentId: archivedPayment.id, ledgerType: LedgerType.payable);
+      final batch = await archiveRepository.archiveSettlement(archivePreview!, ledgerType: LedgerType.payable);
       await database.customStatement('''
       CREATE TRIGGER reject_source_merchant_delete
       BEFORE DELETE ON merchants
@@ -224,15 +266,14 @@ void main() {
       await expectLater(
         merchants.mergeInto(
           targetMerchantId: target.id,
-          sourceMerchantId: source.id,
-        ),
+          sourceMerchantId: source.id, ledgerType: LedgerType.payable),
         throwsA(isA<Exception>()),
       );
 
-      expect((await debts.forMerchant(source.id)).single, debt);
-      expect((await payments.forMerchant(source.id)).single, payment);
-      expect(await debts.forMerchant(target.id), isEmpty);
-      expect(await payments.forMerchant(target.id), isEmpty);
+      expect((await debts.forMerchant(source.id, ledgerType: LedgerType.payable)).single, debt);
+      expect((await payments.forMerchant(source.id, ledgerType: LedgerType.payable)).single, payment);
+      expect(await debts.forMerchant(target.id, ledgerType: LedgerType.payable), isEmpty);
+      expect(await payments.forMerchant(target.id, ledgerType: LedgerType.payable), isEmpty);
       final unchangedArchivedDebt = await (database.select(
         database.debts,
       )..where((table) => table.id.equals(archivedDebt.id))).getSingle();
@@ -247,34 +288,30 @@ void main() {
       expect(unchangedArchivedPayment.merchantId, source.id);
       expect(unchangedArchivedPayment.archiveBatchId, batch.id);
       expect(unchangedBatch.merchantId, source.id);
-      expect(await merchants.getAll(), hasLength(2));
+      expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(2));
     },
   );
 
   test('merge moves archived records and their batch to the target', () async {
-    final target = await merchants.create('Archive Target');
-    final source = await merchants.create('Archive Source');
+    final target = await merchants.create('Archive Target', ledgerType: LedgerType.payable);
+    final source = await merchants.create('Archive Source', ledgerType: LedgerType.payable);
     final sourceDebt = await debts.create(
       merchantId: source.id,
       amount: 65,
-      transactionDate: DateTime(2020, 10, 1),
-    );
+      transactionDate: DateTime(2020, 10, 1), ledgerType: LedgerType.payable);
     final sourcePayment = await payments.create(
       merchantId: source.id,
       amount: 65,
-      transactionDate: DateTime(2020, 10, 2),
-    );
+      transactionDate: DateTime(2020, 10, 2), ledgerType: LedgerType.payable);
     final archive = ArchiveRepository(database);
     final preview = await archive.previewSettlement(
       merchantId: source.id,
-      paymentId: sourcePayment.id,
-    );
-    final batch = await archive.archiveSettlement(preview!);
+      paymentId: sourcePayment.id, ledgerType: LedgerType.payable);
+    final batch = await archive.archiveSettlement(preview!, ledgerType: LedgerType.payable);
 
     await merchants.mergeInto(
       targetMerchantId: target.id,
-      sourceMerchantId: source.id,
-    );
+      sourceMerchantId: source.id, ledgerType: LedgerType.payable);
 
     final movedDebt = await (database.select(
       database.debts,
@@ -290,20 +327,19 @@ void main() {
     expect(movedPayment.merchantId, target.id);
     expect(movedPayment.archiveBatchId, batch.id);
     expect(movedBatch.merchantId, target.id);
-    expect(await debts.forMerchant(target.id), isEmpty);
-    expect(await payments.forMerchant(target.id), isEmpty);
-    expect(await merchants.getAll(), hasLength(1));
+    expect(await debts.forMerchant(target.id, ledgerType: LedgerType.payable), isEmpty);
+    expect(await payments.forMerchant(target.id, ledgerType: LedgerType.payable), isEmpty);
+    expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(1));
   });
 
   test('merchant cannot be merged into itself', () async {
-    final merchant = await merchants.create('Same Store');
+    final merchant = await merchants.create('Same Store', ledgerType: LedgerType.payable);
     await expectLater(
       merchants.mergeInto(
         targetMerchantId: merchant.id,
-        sourceMerchantId: merchant.id,
-      ),
+        sourceMerchantId: merchant.id, ledgerType: LedgerType.payable),
       throwsArgumentError,
     );
-    expect(await merchants.getAll(), hasLength(1));
+    expect(await merchants.getAll(ledgerType: LedgerType.payable), hasLength(1));
   });
 }

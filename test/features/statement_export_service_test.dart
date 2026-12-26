@@ -7,6 +7,7 @@ import 'package:daftari/features/payments/data/payment_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,17 +31,22 @@ void main() {
     'statement PDF handles long names, long lists, and 15-digit amounts',
     () async {
       final merchantName = 'تاجر طويل الاسم ${'سوداني' * 12}';
-      final merchant = await merchants.create(merchantName);
+      final merchant = await merchants.create(
+        merchantName,
+        ledgerType: LedgerType.payable,
+      );
       for (var index = 0; index < 60; index++) {
         await debts.create(
           merchantId: merchant.id,
           amount: index.isEven ? 999999999999999 : index + 1,
           description: 'عملية طويلة $index ${'ملاحظة مفصلة ' * 4}',
+          ledgerType: LedgerType.payable,
         );
         await payments.create(
           merchantId: merchant.id,
           amount: index.isEven ? 1 : 999999999999999,
           description: 'تحويلة طويلة $index',
+          ledgerType: LedgerType.payable,
         );
       }
 
@@ -49,6 +55,7 @@ void main() {
         merchantRepository: merchants,
         debtRepository: debts,
         paymentRepository: payments,
+        ledgerType: LedgerType.payable,
       );
       await cubit.load();
       final state = cubit.state!;

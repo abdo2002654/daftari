@@ -17,12 +17,20 @@ import '../../../../core/widgets/receipt_image.dart';
 import '../../merchants/data/merchant_repository.dart';
 import '../data/payment_repository.dart';
 import '../../transactions/domain/new_transaction_reference.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
+import '../../../core/utils/phone_number_normalizer.dart';
 
 class PaymentFormScreen extends StatefulWidget {
-  const PaymentFormScreen({super.key, this.merchantId, this.paymentId});
+  const PaymentFormScreen({
+    super.key,
+    this.merchantId,
+    this.paymentId,
+    this.ledgerType = LedgerType.payable,
+  });
 
   final int? merchantId;
   final int? paymentId;
+  final LedgerType ledgerType;
 
   @override
   State<PaymentFormScreen> createState() => _PaymentFormScreenState();
@@ -30,6 +38,7 @@ class PaymentFormScreen extends StatefulWidget {
 
 class _PaymentFormScreenState extends State<PaymentFormScreen> {
   final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   List<Merchant> _merchants = const [];
@@ -55,7 +64,9 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
 
   Future<void> _loadExistingPayment() async {
     if (widget.paymentId == null) return;
-    final payments = await getIt<PaymentRepository>().getAll();
+    final payments = await getIt<PaymentRepository>().getAll(
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return;
     for (final payment in payments) {
       if (payment.id == widget.paymentId) {
@@ -72,7 +83,9 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   }
 
   Future<void> _loadMerchantNames() async {
-    final merchants = await getIt<MerchantRepository>().getAll();
+    final merchants = await getIt<MerchantRepository>().getAll(
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return;
     setState(() => _merchants = merchants);
   }
@@ -93,6 +106,14 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
       setState(() => _amountTouched = true);
       return;
     }
+    if (widget.ledgerType == LedgerType.receivable &&
+        _phoneController.text.trim().isNotEmpty &&
+        normalizePhoneNumber(_phoneController.text) == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('رقم الهاتف غير صالح')));
+      return;
+    }
     if (widget.merchantId == null &&
         _selectedMerchantId == null &&
         _nameController.text.trim().isEmpty) {
@@ -110,6 +131,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
           description: _descriptionController.text,
           receiptPath: _receiptPath,
           transactionDate: _transactionDate,
+          ledgerType: widget.ledgerType,
         );
         unawaited(HapticFeedback.lightImpact());
         if (mounted) {
@@ -126,6 +148,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
           receiptPath: _receiptPath,
           updateReceiptPath: true,
           transactionDate: _transactionDate,
+          ledgerType: widget.ledgerType,
         );
         if (oldReceiptPath != null && oldReceiptPath != _receiptPath) {
           await _receiptService.deleteIfUnused(
@@ -133,6 +156,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
             isStillUsed: (path) => getIt<PaymentRepository>().isReceiptUsed(
               path,
               excludeId: widget.paymentId,
+              ledgerType: widget.ledgerType,
             ),
           );
         }
@@ -174,10 +198,21 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
     if (_selectedMerchantId != null) return _selectedMerchantId;
 
     final repository = getIt<MerchantRepository>();
-    final matches = await repository.findMatches(_nameController.text);
+    final matches = await repository.findMatches(
+      _nameController.text,
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return null;
     if (matches.isNotEmpty) return matches.first.id;
-    return (await repository.create(_nameController.text)).id;
+    return (await repository.create(
+      _nameController.text,
+      ledgerType: widget.ledgerType,
+      phone:
+          widget.ledgerType == LedgerType.receivable &&
+              _phoneController.text.trim().isNotEmpty
+          ? normalizePhoneNumber(_phoneController.text)
+          : null,
+    )).id;
   }
 
   Future<void> _pickReceipt(ImageSource source) async {
@@ -250,6 +285,19 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
               ),
             ),
           const SizedBox(height: 12),
+          if (widget.ledgerType == LedgerType.receivable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'رقم هاتف العميل',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
           Card(
             margin: EdgeInsets.zero,
             child: Padding(

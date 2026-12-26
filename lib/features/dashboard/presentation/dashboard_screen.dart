@@ -19,10 +19,13 @@ import '../../debts/data/debt_repository.dart';
 import '../../merchants/data/merchant_repository.dart';
 import '../../payments/data/payment_repository.dart';
 import '../../transactions/domain/new_transaction_reference.dart';
+import '../../../core/domain/ledger_type.dart';
 import 'dashboard_cubit.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({super.key, this.ledgerType = LedgerType.payable});
+
+  final LedgerType ledgerType;
 
   @override
   Widget build(BuildContext context) {
@@ -35,15 +38,18 @@ class DashboardScreen extends StatelessWidget {
           paymentRepository: getIt<PaymentRepository>(),
           merchantRepository: getIt<MerchantRepository>(),
           backupService: BackupService(),
+          ledgerType: ledgerType,
         )..load(),
-        child: const _DashboardView(),
+        child: _DashboardView(ledgerType: ledgerType),
       ),
     );
   }
 }
 
 class _DashboardView extends StatefulWidget {
-  const _DashboardView();
+  const _DashboardView({required this.ledgerType});
+
+  final LedgerType ledgerType;
 
   @override
   State<_DashboardView> createState() => _DashboardViewState();
@@ -66,7 +72,6 @@ class _DashboardViewState extends State<_DashboardView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-
       // appbar
       appBar: AppBar(
         titleSpacing: 20,
@@ -75,41 +80,47 @@ class _DashboardViewState extends State<_DashboardView> {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          IconButton(
+            tooltip: l10n.stats,
+            onPressed: () => context.push('/stats'),
+            icon: const Icon(Icons.analytics_outlined),
+          ),
           BlocBuilder<DashboardCubit, DashboardState>(
-              builder: (context, state) => IconButton.filled(
-                style: IconButton.styleFrom(
-                  backgroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Color(0x55020617)
-                      : Color.fromARGB(25, 70, 126, 115),
-                  foregroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white
-                      : Color(0xFF020617),
-                ),
-                tooltip: l10n.amountNotifications,
-                onPressed: () => _showAmountNotifications(context, state),
-                icon: Badge(
-                  isLabelVisible: state.incompleteDebts.isNotEmpty,
-                  label: Text('${state.incompleteDebts.length}'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
+            builder: (context, state) => IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Color(0x55020617)
+                    : Color.fromARGB(25, 70, 126, 115),
+                foregroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : Color(0xFF020617),
+              ),
+              tooltip: l10n.amountNotifications,
+              onPressed: () => _showAmountNotifications(context, state),
+              icon: Badge(
+                isLabelVisible: state.incompleteDebts.isNotEmpty,
+                label: Text('${state.incompleteDebts.length}'),
+                child: const Icon(Icons.notifications_outlined),
               ),
             ),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: IconButton.filled(
               style: IconButton.styleFrom(
-                  backgroundColor: Theme.of(context).brightness == Brightness.dark
-                      ? Color(0x55020617)
-                      : Color.fromARGB(25, 70, 126, 115),
-                  foregroundColor: Theme.of(context).brightness == Brightness.dark
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
+                    ? Color(0x55020617)
+                    : Color.fromARGB(25, 70, 126, 115),
+                foregroundColor: Theme.of(context).brightness == Brightness.dark
                     ? Colors.white
                     : Color(0xFF020617),
+              ),
+              tooltip: l10n.settings,
+              onPressed: () => context.push('/settings'),
+              icon: const Icon(Icons.settings_outlined),
             ),
-            tooltip: l10n.settings,
-            onPressed: () => context.push('/settings'),
-            icon: const Icon(Icons.settings_outlined),
           ),
-      )],
+        ],
       ),
 
       // page body
@@ -261,8 +272,7 @@ class _DashboardViewState extends State<_DashboardView> {
                         ),
                         trailing: Icon(
                           Icons.chevron_right,
-                          color:
-                              Theme.of(context).brightness == Brightness.dark
+                          color: Theme.of(context).brightness == Brightness.dark
                               ? Color(0xFFF1F5F9)
                               : Colors.white,
                         ),
@@ -362,8 +372,9 @@ class _DashboardViewState extends State<_DashboardView> {
                       const SizedBox(height: 24),
                       Text(
                         l10n.mostIndebted,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: .w700),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleMedium?.copyWith(fontWeight: .w700),
                       ),
                       const SizedBox(height: 10),
                       ...state.mostIndebtedMerchants.map(
@@ -492,9 +503,7 @@ class _DashboardViewState extends State<_DashboardView> {
                       ),
                       title: Text(
                         operation.merchantName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
                         subtitle,
@@ -536,9 +545,7 @@ class _DashboardViewState extends State<_DashboardView> {
                   );
                   if (isNewTransaction) {
                     row = TransactionInsertionFeedback(
-                      delayIndex: operationIndex < 6
-                          ? 5 + operationIndex
-                          : 0,
+                      delayIndex: operationIndex < 6 ? 5 + operationIndex : 0,
                       highlightColor: Theme.of(context).colorScheme.primary,
                       onFinished: () =>
                           _clearNewTransaction(operationReference!),

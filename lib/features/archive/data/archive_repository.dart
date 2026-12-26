@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/domain/ledger_mismatch_exception.dart';
+import '../../../core/domain/ledger_type.dart';
 import '../../../core/utils/ledger_calculator.dart';
 import '../../../core/utils/merchant_normalizer.dart';
 import '../../ledger/data/active_record_query.dart';
@@ -78,37 +80,53 @@ class ArchiveRepository {
 
   final AppDatabase database;
 
-  Future<int> batchCount() async {
+  Future<int> batchCount({required LedgerType ledgerType}) async {
     final count = database.archiveBatches.id.count();
-    final row = await (database.selectOnly(
-      database.archiveBatches,
-    )..addColumns([count])).getSingle();
+    final row =
+        await (database.selectOnly(database.archiveBatches).join([
+                innerJoin(
+                  database.merchants,
+                  database.merchants.id.equalsExp(
+                    database.archiveBatches.merchantId,
+                  ),
+                ),
+              ])
+              ..addColumns([count])
+              ..where(
+                database.merchants.ledgerType.equals(ledgerType.databaseName),
+              ))
+            .getSingle();
     return row.read(count) ?? 0;
   }
 
   Future<List<ArchiveMerchantGroup>> batchesGroupedByMerchant({
     String searchQuery = '',
+    required LedgerType ledgerType,
   }) async {
     final normalizedQuery = MerchantNormalizer.normalize(searchQuery);
     final rows =
         await (database.select(database.archiveBatches).join([
-              innerJoin(
-                database.merchants,
-                database.merchants.id.equalsExp(
-                  database.archiveBatches.merchantId,
+                innerJoin(
+                  database.merchants,
+                  database.merchants.id.equalsExp(
+                    database.archiveBatches.merchantId,
+                  ),
                 ),
-              ),
-            ])..orderBy([
-              OrderingTerm(
-                expression: database.archiveBatches.archivedAt,
-                mode: OrderingMode.desc,
-              ),
-              OrderingTerm(
-                expression: database.archiveBatches.id,
-                mode: OrderingMode.desc,
-              ),
-              OrderingTerm(expression: database.merchants.name),
-            ]))
+              ])
+              ..where(
+                database.merchants.ledgerType.equals(ledgerType.databaseName),
+              )
+              ..orderBy([
+                OrderingTerm(
+                  expression: database.archiveBatches.archivedAt,
+                  mode: OrderingMode.desc,
+                ),
+                OrderingTerm(
+                  expression: database.archiveBatches.id,
+                  mode: OrderingMode.desc,
+                ),
+                OrderingTerm(expression: database.merchants.name),
+              ]))
             .get();
 
     final groups = <int, List<ArchiveBatchSummary>>{};
@@ -135,14 +153,21 @@ class ArchiveRepository {
     ];
   }
 
-  Future<ArchiveBatchDetails> batchDetails(int batchId) async {
+  Future<ArchiveBatchDetails> batchDetails(
+    int batchId, {
+    required LedgerType ledgerType,
+  }) async {
     final batch = await (database.select(
       database.archiveBatches,
     )..where((table) => table.id.equals(batchId))).getSingleOrNull();
     if (batch == null) throw StateError('Archive batch not found');
-    final merchant = await (database.select(
-      database.merchants,
-    )..where((table) => table.id.equals(batch.merchantId))).getSingle();
+    final merchant =
+        await (database.select(database.merchants)..where(
+              (table) =>
+                  table.id.equals(batch.merchantId) &
+                  table.ledgerType.equals(ledgerType.databaseName),
+            ))
+            .getSingle();
 
     final debts = await (database.select(
       database.debts,
@@ -195,13 +220,17 @@ class ArchiveRepository {
   Future<SettlementArchivePreview?> previewSettlement({
     required int merchantId,
     required int paymentId,
+    required LedgerType ledgerType,
   }) async {
+    await _requireMerchantLedger(merchantId, ledgerType);
     final debts = await ActiveRecordQuery.debts(
       database,
+      ledgerType: ledgerType,
       merchantId: merchantId,
     );
     final payments = await ActiveRecordQuery.payments(
       database,
+      ledgerType: ledgerType,
       merchantId: merchantId,
     );
     return _settlementPreview(
@@ -213,15 +242,19 @@ class ArchiveRepository {
   }
 
   Future<ArchiveBatch> archiveSettlement(
-    SettlementArchivePreview confirmedPreview,
-  ) {
+    SettlementArchivePreview confirmedPreview, {
+    required LedgerType ledgerType,
+  }) {
     return database.transaction(() async {
+      await _requireMerchantLedger(confirmedPreview.merchantId, ledgerType);
       final debts = await ActiveRecordQuery.debts(
         database,
+        ledgerType: ledgerType,
         merchantId: confirmedPreview.merchantId,
       );
       final payments = await ActiveRecordQuery.payments(
         database,
+        ledgerType: ledgerType,
         merchantId: confirmedPreview.merchantId,
       );
       final currentPreview = _settlementPreview(
@@ -296,12 +329,16 @@ class ArchiveRepository {
     });
   }
 
-  Future<ArchiveBatch> restoreBatch(int batchId) {
+  Future<ArchiveBatch> restoreBatch(
+    int batchId, {
+    required LedgerType ledgerType,
+  }) {
     return database.transaction(() async {
       final batch = await (database.select(
         database.archiveBatches,
       )..where((table) => table.id.equals(batchId))).getSingleOrNull();
       if (batch == null) throw StateError('Archive batch not found');
+      await _requireBatchLedger(batch.merchantId, ledgerType);
 
       final debts = await (database.select(
         database.debts,
@@ -337,12 +374,16 @@ class ArchiveRepository {
     });
   }
 
-  Future<List<String>> deleteBatchPermanently(int batchId) {
+  Future<List<String>> deleteBatchPermanently(
+    int batchId, {
+    required LedgerType ledgerType,
+  }) {
     return database.transaction(() async {
       final batch = await (database.select(
         database.archiveBatches,
       )..where((table) => table.id.equals(batchId))).getSingleOrNull();
       if (batch == null) throw StateError('Archive batch not found');
+      await _requireBatchLedger(batch.merchantId, ledgerType);
 
       final debts = await (database.select(
         database.debts,
@@ -436,6 +477,42 @@ class ArchiveRepository {
           '${position.entry.isDebt ? 'd' : 'p'}:${position.entry.id}',
       ],
     );
+  }
+
+  Future<void> _requireBatchLedger(
+    int merchantId,
+    LedgerType ledgerType,
+  ) async {
+    final merchant = await (database.select(
+      database.merchants,
+    )..where((table) => table.id.equals(merchantId))).getSingleOrNull();
+    if (merchant != null && merchant.ledgerType != ledgerType.databaseName) {
+      throw LedgerMismatchException(
+        recordType: 'archive merchant',
+        recordId: merchantId,
+        expectedLedger: ledgerType,
+      );
+    }
+    if (merchant == null) {
+      throw StateError('Archive batch merchant not found');
+    }
+  }
+
+  Future<void> _requireMerchantLedger(
+    int merchantId,
+    LedgerType ledgerType,
+  ) async {
+    final merchant = await (database.select(
+      database.merchants,
+    )..where((table) => table.id.equals(merchantId))).getSingleOrNull();
+    if (merchant == null) throw StateError('Merchant not found');
+    if (merchant.ledgerType != ledgerType.databaseName) {
+      throw LedgerMismatchException(
+        recordType: 'merchant',
+        recordId: merchantId,
+        expectedLedger: ledgerType,
+      );
+    }
   }
 
   bool _samePreview(

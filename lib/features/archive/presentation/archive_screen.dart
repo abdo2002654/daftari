@@ -7,6 +7,7 @@ import '../../../core/di/service_locator.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../data/archive_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class ArchiveScreen extends StatefulWidget {
   const ArchiveScreen({super.key});
@@ -22,15 +23,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   @override
   void initState() {
     super.initState();
-    _groups = getIt<ArchiveRepository>().batchesGroupedByMerchant();
+    _groups = getIt<ArchiveRepository>().batchesGroupedByMerchant(ledgerType: LedgerType.payable);
   }
 
   void _search(String query) {
     _query = query;
     setState(() {
       _groups = getIt<ArchiveRepository>().batchesGroupedByMerchant(
-        searchQuery: query,
-      );
+        searchQuery: query, ledgerType: LedgerType.payable);
     });
   }
 

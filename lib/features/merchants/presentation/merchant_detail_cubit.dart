@@ -5,6 +5,7 @@ import '../../../core/utils/ledger_calculator.dart';
 import '../../debts/data/debt_repository.dart';
 import '../../payments/data/payment_repository.dart';
 import '../data/merchant_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class MerchantDetailState {
   const MerchantDetailState({
@@ -48,15 +49,17 @@ class MerchantDetailCubit extends Cubit<MerchantDetailState?> {
     required this.merchantRepository,
     required this.debtRepository,
     required this.paymentRepository,
+    required this.ledgerType,
   }) : super(null);
 
   final int merchantId;
   final MerchantRepository merchantRepository;
   final DebtRepository debtRepository;
   final PaymentRepository paymentRepository;
+  final LedgerType ledgerType;
 
   Future<void> load() async {
-    final merchants = await merchantRepository.getAll();
+    final merchants = await merchantRepository.getAll(ledgerType: ledgerType);
     Merchant? merchant;
     for (final item in merchants) {
       if (item.id == merchantId) {
@@ -66,8 +69,14 @@ class MerchantDetailCubit extends Cubit<MerchantDetailState?> {
     }
     if (merchant == null) return;
 
-    final debts = await debtRepository.forMerchant(merchantId);
-    final payments = await paymentRepository.forMerchant(merchantId);
+    final debts = await debtRepository.forMerchant(
+      merchantId,
+      ledgerType: ledgerType,
+    );
+    final payments = await paymentRepository.forMerchant(
+      merchantId,
+      ledgerType: ledgerType,
+    );
     final entries = <LedgerEntry>[
       for (final debt in debts)
         LedgerEntry(

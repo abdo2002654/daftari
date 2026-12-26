@@ -15,7 +15,100 @@ class AppLocalizationsAr extends AppLocalizations {
   String get dashboard => 'لوحة التحكم';
 
   @override
+  String get stats => 'الإحصائيات';
+
+  @override
+  String get statsComingSoon => 'الإحصائيات قريباً';
+
+  @override
+  String get startTab => 'التبويب الافتتاحي';
+
+  @override
+  String get startTabMerchants => 'التجار';
+
+  @override
+  String get startTabCustomers => 'العملاء';
+
+  @override
+  String get startTabLastUsed => 'آخر تبويب مستخدم';
+
+  @override
+  String get onboardingChoiceTitle => 'اختر طريقة استخدام دفتري';
+
+  @override
+  String get onboardingChoiceDescription => 'اختر ما تريد إدارته';
+
+  @override
+  String get onboardingChoiceMerchants => 'التجار';
+
+  @override
+  String get onboardingChoiceCustomers => 'العملاء';
+
+  @override
+  String get onboardingChoiceBoth => 'التجار والعملاء';
+
+  @override
   String get merchants => 'التجار';
+
+  @override
+  String get customers => 'العملاء';
+
+  @override
+  String get addCreditSale => 'إضافة بيع آجل';
+
+  @override
+  String get addCollection => 'إضافة تحصيل';
+
+  @override
+  String get creditSaleType => 'بيع آجل';
+
+  @override
+  String get collectionType => 'تحصيل';
+
+  @override
+  String get mostIndebtedCustomers => 'أكثر العملاء مديونية';
+
+  @override
+  String get settledPayable => 'حساب مدفوع';
+
+  @override
+  String get settledReceivable => 'حساب مسدد';
+
+  @override
+  String get receivableEmptyMerchants => 'لا يوجد عملاء';
+
+  @override
+  String get receivableEmptyTransactions => 'لا توجد معاملات';
+
+  @override
+  String get creditSaleFormTitle => 'إضافة بيع آجل';
+
+  @override
+  String get collectionFormTitle => 'إضافة تحصيل';
+
+  @override
+  String get archiveConfirmation => 'هل تريد أرشفة هذا العنصر؟';
+
+  @override
+  String get deleteConfirmation => 'هل تريد الحذف؟';
+
+  @override
+  String get mergeConfirmation => 'هل تريد دمج التجار؟';
+
+  @override
+  String get receivableOwedToMe => 'مستحق لي';
+
+  @override
+  String get receivableCustomerAdvance => 'سلف العميل';
+
+  @override
+  String get noReceivables => 'لا توجد مستحقات';
+
+  @override
+  String get totalCreditSales => 'إجمالي المبيعات الآجلة';
+
+  @override
+  String get totalCollections => 'إجمالي التحصيلات';
 
   @override
   String get settings => 'الإعدادات';

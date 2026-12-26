@@ -53,8 +53,38 @@ class $MerchantsTable extends Merchants
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _ledgerTypeMeta = const VerificationMeta(
+    'ledgerType',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, normalizedName, createdAt];
+  late final GeneratedColumn<String> ledgerType = GeneratedColumn<String>(
+    'ledger_type',
+    aliasedName,
+    false,
+    check: () =>
+        const CustomExpression("ledger_type IN ('payable', 'receivable')"),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('payable'),
+  );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    normalizedName,
+    createdAt,
+    ledgerType,
+    phone,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -97,6 +127,18 @@ class $MerchantsTable extends Merchants
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('ledger_type')) {
+      context.handle(
+        _ledgerTypeMeta,
+        ledgerType.isAcceptableOrUnknown(data['ledger_type']!, _ledgerTypeMeta),
+      );
+    }
+    if (data.containsKey('phone')) {
+      context.handle(
+        _phoneMeta,
+        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    }
     return context;
   }
 
@@ -122,6 +164,14 @@ class $MerchantsTable extends Merchants
         DriftSqlType.string,
         data['${effectivePrefix}created_at'],
       )!,
+      ledgerType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ledger_type'],
+      )!,
+      phone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phone'],
+      ),
     );
   }
 
@@ -136,11 +186,15 @@ class Merchant extends DataClass implements Insertable<Merchant> {
   final String name;
   final String normalizedName;
   final String createdAt;
+  final String ledgerType;
+  final String? phone;
   const Merchant({
     required this.id,
     required this.name,
     required this.normalizedName,
     required this.createdAt,
+    required this.ledgerType,
+    this.phone,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -149,6 +203,10 @@ class Merchant extends DataClass implements Insertable<Merchant> {
     map['name'] = Variable<String>(name);
     map['normalized_name'] = Variable<String>(normalizedName);
     map['created_at'] = Variable<String>(createdAt);
+    map['ledger_type'] = Variable<String>(ledgerType);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
     return map;
   }
 
@@ -158,6 +216,10 @@ class Merchant extends DataClass implements Insertable<Merchant> {
       name: Value(name),
       normalizedName: Value(normalizedName),
       createdAt: Value(createdAt),
+      ledgerType: Value(ledgerType),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
     );
   }
 
@@ -171,6 +233,8 @@ class Merchant extends DataClass implements Insertable<Merchant> {
       name: serializer.fromJson<String>(json['name']),
       normalizedName: serializer.fromJson<String>(json['normalizedName']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
+      ledgerType: serializer.fromJson<String>(json['ledgerType']),
+      phone: serializer.fromJson<String?>(json['phone']),
     );
   }
   @override
@@ -181,6 +245,8 @@ class Merchant extends DataClass implements Insertable<Merchant> {
       'name': serializer.toJson<String>(name),
       'normalizedName': serializer.toJson<String>(normalizedName),
       'createdAt': serializer.toJson<String>(createdAt),
+      'ledgerType': serializer.toJson<String>(ledgerType),
+      'phone': serializer.toJson<String?>(phone),
     };
   }
 
@@ -189,11 +255,15 @@ class Merchant extends DataClass implements Insertable<Merchant> {
     String? name,
     String? normalizedName,
     String? createdAt,
+    String? ledgerType,
+    Value<String?> phone = const Value.absent(),
   }) => Merchant(
     id: id ?? this.id,
     name: name ?? this.name,
     normalizedName: normalizedName ?? this.normalizedName,
     createdAt: createdAt ?? this.createdAt,
+    ledgerType: ledgerType ?? this.ledgerType,
+    phone: phone.present ? phone.value : this.phone,
   );
   Merchant copyWithCompanion(MerchantsCompanion data) {
     return Merchant(
@@ -203,6 +273,10 @@ class Merchant extends DataClass implements Insertable<Merchant> {
           ? data.normalizedName.value
           : this.normalizedName,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      ledgerType: data.ledgerType.present
+          ? data.ledgerType.value
+          : this.ledgerType,
+      phone: data.phone.present ? data.phone.value : this.phone,
     );
   }
 
@@ -212,13 +286,16 @@ class Merchant extends DataClass implements Insertable<Merchant> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('normalizedName: $normalizedName, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('ledgerType: $ledgerType, ')
+          ..write('phone: $phone')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, normalizedName, createdAt);
+  int get hashCode =>
+      Object.hash(id, name, normalizedName, createdAt, ledgerType, phone);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -226,7 +303,9 @@ class Merchant extends DataClass implements Insertable<Merchant> {
           other.id == this.id &&
           other.name == this.name &&
           other.normalizedName == this.normalizedName &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.ledgerType == this.ledgerType &&
+          other.phone == this.phone);
 }
 
 class MerchantsCompanion extends UpdateCompanion<Merchant> {
@@ -234,17 +313,23 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
   final Value<String> name;
   final Value<String> normalizedName;
   final Value<String> createdAt;
+  final Value<String> ledgerType;
+  final Value<String?> phone;
   const MerchantsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.normalizedName = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.ledgerType = const Value.absent(),
+    this.phone = const Value.absent(),
   });
   MerchantsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
     required String normalizedName,
     required String createdAt,
+    this.ledgerType = const Value.absent(),
+    this.phone = const Value.absent(),
   }) : name = Value(name),
        normalizedName = Value(normalizedName),
        createdAt = Value(createdAt);
@@ -253,12 +338,16 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
     Expression<String>? name,
     Expression<String>? normalizedName,
     Expression<String>? createdAt,
+    Expression<String>? ledgerType,
+    Expression<String>? phone,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (normalizedName != null) 'normalized_name': normalizedName,
       if (createdAt != null) 'created_at': createdAt,
+      if (ledgerType != null) 'ledger_type': ledgerType,
+      if (phone != null) 'phone': phone,
     });
   }
 
@@ -267,12 +356,16 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
     Value<String>? name,
     Value<String>? normalizedName,
     Value<String>? createdAt,
+    Value<String>? ledgerType,
+    Value<String?>? phone,
   }) {
     return MerchantsCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       normalizedName: normalizedName ?? this.normalizedName,
       createdAt: createdAt ?? this.createdAt,
+      ledgerType: ledgerType ?? this.ledgerType,
+      phone: phone ?? this.phone,
     );
   }
 
@@ -291,6 +384,12 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
     if (createdAt.present) {
       map['created_at'] = Variable<String>(createdAt.value);
     }
+    if (ledgerType.present) {
+      map['ledger_type'] = Variable<String>(ledgerType.value);
+    }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
     return map;
   }
 
@@ -300,7 +399,9 @@ class MerchantsCompanion extends UpdateCompanion<Merchant> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('normalizedName: $normalizedName, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('ledgerType: $ledgerType, ')
+          ..write('phone: $phone')
           ..write(')'))
         .toString();
   }
@@ -860,7 +961,7 @@ class $DebtsTable extends Debts with TableInfo<$DebtsTable, Debt> {
     'amount',
     aliasedName,
     false,
-    check: () => ComparableExpr(amount).isBiggerOrEqualValue(0),
+    check: () => const CustomExpression('amount >= 0'),
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
@@ -2041,7 +2142,7 @@ class $PaymentsTable extends Payments with TableInfo<$PaymentsTable, Payment> {
     'amount',
     aliasedName,
     false,
-    check: () => ComparableExpr(amount).isBiggerOrEqualValue(0),
+    check: () => const CustomExpression('amount >= 0'),
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
@@ -2691,6 +2792,8 @@ typedef $$MerchantsTableCreateCompanionBuilder =
       required String name,
       required String normalizedName,
       required String createdAt,
+      Value<String> ledgerType,
+      Value<String?> phone,
     });
 typedef $$MerchantsTableUpdateCompanionBuilder =
     MerchantsCompanion Function({
@@ -2698,6 +2801,8 @@ typedef $$MerchantsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> normalizedName,
       Value<String> createdAt,
+      Value<String> ledgerType,
+      Value<String?> phone,
     });
 
 final class $$MerchantsTableReferences
@@ -2787,6 +2892,16 @@ class $$MerchantsTableFilterComposer
 
   ColumnFilters<String> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ledgerType => $composableBuilder(
+    column: $table.ledgerType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phone => $composableBuilder(
+    column: $table.phone,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2894,6 +3009,16 @@ class $$MerchantsTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get ledgerType => $composableBuilder(
+    column: $table.ledgerType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MerchantsTableAnnotationComposer
@@ -2918,6 +3043,14 @@ class $$MerchantsTableAnnotationComposer
 
   GeneratedColumn<String> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get ledgerType => $composableBuilder(
+    column: $table.ledgerType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
 
   Expression<T> archiveBatchesRefs<T extends Object>(
     Expression<T> Function($$ArchiveBatchesTableAnnotationComposer a) f,
@@ -3031,11 +3164,15 @@ class $$MerchantsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> normalizedName = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
+                Value<String> ledgerType = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
               }) => MerchantsCompanion(
                 id: id,
                 name: name,
                 normalizedName: normalizedName,
                 createdAt: createdAt,
+                ledgerType: ledgerType,
+                phone: phone,
               ),
           createCompanionCallback:
               ({
@@ -3043,11 +3180,15 @@ class $$MerchantsTableTableManager
                 required String name,
                 required String normalizedName,
                 required String createdAt,
+                Value<String> ledgerType = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
               }) => MerchantsCompanion.insert(
                 id: id,
                 name: name,
                 normalizedName: normalizedName,
                 createdAt: createdAt,
+                ledgerType: ledgerType,
+                phone: phone,
               ),
           withReferenceMapper: (p0) => p0
               .map(

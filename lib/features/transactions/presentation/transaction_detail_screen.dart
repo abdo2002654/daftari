@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../app/presentation/ledger_presentation.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/storage/receipt_service.dart';
@@ -13,6 +14,7 @@ import '../../debts/domain/debt_item.dart';
 import '../../merchants/data/merchant_repository.dart';
 import '../../payments/data/payment_repository.dart';
 import '../data/transaction_pdf_builder.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -51,12 +53,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     String? receiptPath;
     var isArchived = false;
     var items = <DebtItem>[];
+    late LedgerType ledger;
 
     if (widget.isDebt) {
       final repository = getIt<DebtRepository>();
-      final transaction = await repository.getById(widget.transactionId);
+      final unscoped = await repository.getByIdAcrossLedgers(
+        widget.transactionId,
+      );
+      if (unscoped == null) return null;
+      merchantId = unscoped.merchantId;
+      final merchant = await merchantRepository.getById(merchantId);
+      if (merchant == null) return null;
+      ledger = LedgerType.fromDatabaseName(merchant.ledgerType);
+      final transaction = await repository.getById(
+        widget.transactionId,
+        ledgerType: ledger,
+      );
       if (transaction == null) return null;
-      merchantId = transaction.merchantId;
       amount = transaction.amount;
       description = transaction.description;
       transactionDate = transaction.transactionDate;
@@ -64,11 +77,20 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           transaction.archiveBatchId != null || transaction.archivedAt != null;
       items = await repository.getItemsForDebt(transaction.id);
     } else {
-      final transaction = await getIt<PaymentRepository>().getById(
+      final repository = getIt<PaymentRepository>();
+      final unscoped = await repository.getByIdAcrossLedgers(
         widget.transactionId,
       );
+      if (unscoped == null) return null;
+      merchantId = unscoped.merchantId;
+      final merchant = await merchantRepository.getById(merchantId);
+      if (merchant == null) return null;
+      ledger = LedgerType.fromDatabaseName(merchant.ledgerType);
+      final transaction = await repository.getById(
+        widget.transactionId,
+        ledgerType: ledger,
+      );
       if (transaction == null) return null;
-      merchantId = transaction.merchantId;
       amount = transaction.amount;
       description = transaction.description;
       receiptPath = transaction.receiptPath;
@@ -77,12 +99,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           transaction.archiveBatchId != null || transaction.archivedAt != null;
     }
 
-    final merchants = await merchantRepository.getAll();
-    final merchantName = merchants
-        .where((merchant) => merchant.id == merchantId)
-        .map((merchant) => merchant.name)
-        .firstOrNull;
-    if (merchantName == null) return null;
+    final merchant = await merchantRepository.getById(merchantId);
+    if (merchant == null) return null;
+    final merchantName = merchant.name;
+    final resolvedLedger = ledger;
 
     return _TransactionDetails(
       merchantName: merchantName,
@@ -93,12 +113,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       transactionDate: transactionDate,
       items: items,
       isArchived: isArchived,
+      ledgerType: resolvedLedger,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final ledgerPresentation = LedgerPresentation.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.transactionDetails),
@@ -224,8 +246,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                                 const SizedBox(width: 8),
                                 Text(
                                   widget.isDebt
-                                      ? l10n.debtType
-                                      : l10n.paymentType,
+                                      ? ledgerPresentation.debtTypeLabel(
+                                          l10n,
+                                          details.ledgerType,
+                                        )
+                                      : ledgerPresentation.paymentTypeLabel(
+                                          l10n,
+                                          details.ledgerType,
+                                        ),
                                   key: const Key('transaction-detail-label'),
                                   style: theme.textTheme.bodyMedium,
                                 ),
@@ -247,10 +275,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     ),
                     if (details.items.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      Text(
-                        l10n.products,
-                        style: theme.textTheme.titleMedium,
-                      ),
+                      Text(l10n.products, style: theme.textTheme.titleMedium),
                       const SizedBox(height: 8),
                       _DebtItemsTable(
                         items: details.items,
@@ -407,9 +432,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       if (widget.isDebt) {
-        await getIt<DebtRepository>().delete(widget.transactionId);
+        await getIt<DebtRepository>().delete(
+          widget.transactionId,
+          ledgerType: details.ledgerType,
+        );
       } else {
-        await getIt<PaymentRepository>().delete(widget.transactionId);
+        await getIt<PaymentRepository>().delete(
+          widget.transactionId,
+          ledgerType: details.ledgerType,
+        );
       }
     } catch (error, stackTrace) {
       debugPrint('Transaction delete failed: $error\n$stackTrace');
@@ -427,7 +458,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       try {
         await ReceiptService().deleteIfUnused(
           receiptPath: details.receiptPath,
-          isStillUsed: (path) => getIt<PaymentRepository>().isReceiptUsed(path),
+          isStillUsed: (path) => getIt<PaymentRepository>().isReceiptUsed(
+            path,
+            ledgerType: details.ledgerType,
+          ),
         );
       } catch (error, stackTrace) {
         debugPrint('Payment receipt cleanup failed: $error\n$stackTrace');
@@ -463,6 +497,7 @@ class _TransactionDetails {
     required this.transactionDate,
     required this.items,
     required this.isArchived,
+    required this.ledgerType,
   });
 
   final String merchantName;
@@ -473,13 +508,11 @@ class _TransactionDetails {
   final String transactionDate;
   final List<DebtItem> items;
   final bool isArchived;
+  final LedgerType ledgerType;
 }
 
 class _DebtItemsTable extends StatelessWidget {
-  const _DebtItemsTable({
-    required this.items,
-    required this.totalAmount,
-  });
+  const _DebtItemsTable({required this.items, required this.totalAmount});
 
   final List<DebtItem> items;
   final int totalAmount;
@@ -585,9 +618,7 @@ class _DebtItemsTable extends StatelessWidget {
                 child: Text(
                   values[index],
                   key: index == values.length - 1 ? lastCellKey : null,
-                  textAlign: index == 1
-                      ? TextAlign.start
-                      : TextAlign.center,
+                  textAlign: index == 1 ? TextAlign.start : TextAlign.center,
                   softWrap: true,
                   style: style,
                 ),

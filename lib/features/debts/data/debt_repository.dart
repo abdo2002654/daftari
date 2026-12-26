@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/domain/ledger_mismatch_exception.dart';
+import '../../../core/domain/ledger_type.dart';
 import '../../../core/utils/date_only.dart';
 import '../../../core/utils/merchant_normalizer.dart';
 import '../../ledger/data/active_record_query.dart';
@@ -14,10 +16,12 @@ class DebtRepository {
   Future<Debt> create({
     required int merchantId,
     required int amount,
+    required LedgerType ledgerType,
     String? description,
     DateTime? transactionDate,
     List<DebtItemInput> items = const [],
   }) async {
+    await _requireMerchantLedger(merchantId, ledgerType);
     final actualDate = transactionDate ?? DateOnly.today();
     _validateTransactionDate(actualDate);
     final now = DateTime.now().toUtc().toIso8601String();
@@ -47,21 +51,25 @@ class DebtRepository {
   Future<Debt> update({
     required int id,
     required int amount,
+    required LedgerType ledgerType,
     String? description,
     DateTime? transactionDate,
     List<DebtItemInput>? items,
   }) async {
+    await _requireDebtLedger(id, ledgerType);
     if (transactionDate != null) _validateTransactionDate(transactionDate);
     final now = DateTime.now().toUtc().toIso8601String();
     return database.transaction(() async {
-      final itemsToPersist = items ?? [
-        for (final item in await getItemsForDebt(id))
-          DebtItemInput(
-            name: item.name,
-            quantityMilli: item.quantityMilli,
-            unitPrice: item.unitPrice,
-          ),
-      ];
+      final itemsToPersist =
+          items ??
+          [
+            for (final item in await getItemsForDebt(id))
+              DebtItemInput(
+                name: item.name,
+                quantityMilli: item.quantityMilli,
+                unitPrice: item.unitPrice,
+              ),
+          ];
       _validateDebt(amount, description, items: itemsToPersist);
       final updated =
           await (database.update(database.debts)..where(
@@ -99,7 +107,8 @@ class DebtRepository {
     });
   }
 
-  Future<void> delete(int id) async {
+  Future<void> delete(int id, {required LedgerType ledgerType}) async {
+    await _requireDebtLedger(id, ledgerType);
     final deleted =
         await (database.delete(database.debts)..where(
               (table) =>
@@ -111,23 +120,49 @@ class DebtRepository {
     }
   }
 
-  Future<List<Debt>> forMerchant(int merchantId) =>
-      ActiveRecordQuery.debts(database, merchantId: merchantId);
+  Future<List<Debt>> forMerchant(
+    int merchantId, {
+    required LedgerType ledgerType,
+  }) => ActiveRecordQuery.debts(
+    database,
+    ledgerType: ledgerType,
+    merchantId: merchantId,
+  );
 
-  Future<List<Debt>> getAll() => ActiveRecordQuery.debts(database);
+  Future<List<Debt>> getAll({required LedgerType ledgerType}) =>
+      ActiveRecordQuery.debts(database, ledgerType: ledgerType);
 
-  Future<Debt?> getById(int id) => (database.select(
+  Future<Debt?> getById(int id, {required LedgerType ledgerType}) async {
+    final query =
+        database.select(database.debts).join([
+          innerJoin(
+            database.merchants,
+            database.merchants.id.equalsExp(database.debts.merchantId),
+          ),
+        ])..where(
+          database.debts.id.equals(id) &
+              database.merchants.ledgerType.equals(ledgerType.databaseName),
+        );
+    final row = await query.getSingleOrNull();
+    return row?.readTable(database.debts);
+  }
+
+  /// Cross-ledger lookup used only to derive a transaction's merchant ledger.
+  /// Presentation routes must not use this to read records as a ledger default.
+  Future<Debt?> getByIdAcrossLedgers(int id) => (database.select(
     database.debts,
   )..where((table) => table.id.equals(id))).getSingleOrNull();
 
-  Future<List<DebtItem>> getItemsForDebt(int debtId) => (database.select(
-    database.debtItems,
-  )..where((table) => table.debtId.equals(debtId))
-    ..orderBy([(table) => OrderingTerm(expression: table.position)])).get();
+  Future<List<DebtItem>> getItemsForDebt(int debtId) =>
+      (database.select(database.debtItems)
+            ..where((table) => table.debtId.equals(debtId))
+            ..orderBy([(table) => OrderingTerm(expression: table.position)]))
+          .get();
 
   Future<List<DebtItemSuggestion>> suggestItems({
     required String query,
     required int merchantId,
+    required LedgerType ledgerType,
     int limit = 5,
   }) async {
     final normalizedQuery = MerchantNormalizer.normalize(query);
@@ -151,7 +186,9 @@ class DebtRepository {
               ) AS product_rank
             FROM debt_items AS items
             JOIN debts ON debts.id = items.debt_id
+            JOIN merchants ON merchants.id = debts.merchant_id
             WHERE items.normalized_name LIKE ?
+              AND merchants.ledger_type = ?
           )
           SELECT name, unit_price
           FROM ranked_items
@@ -164,10 +201,11 @@ class DebtRepository {
           variables: [
             Variable.withInt(merchantId),
             Variable.withString('%$normalizedQuery%'),
+            Variable.withString(ledgerType.databaseName),
             Variable.withInt(merchantId),
             Variable.withInt(limit),
           ],
-          readsFrom: {database.debtItems, database.debts},
+          readsFrom: {database.debtItems, database.debts, database.merchants},
         )
         .get();
     return [
@@ -179,9 +217,48 @@ class DebtRepository {
     ];
   }
 
-  Future<int> total() async {
-    final debts = await ActiveRecordQuery.debts(database);
+  Future<int> total({required LedgerType ledgerType}) async {
+    final debts = await ActiveRecordQuery.debts(
+      database,
+      ledgerType: ledgerType,
+    );
     return debts.fold<int>(0, (sum, debt) => sum + debt.amount);
+  }
+
+  Future<void> _requireMerchantLedger(
+    int merchantId,
+    LedgerType ledgerType,
+  ) async {
+    final merchant = await (database.select(
+      database.merchants,
+    )..where((table) => table.id.equals(merchantId))).getSingleOrNull();
+    if (merchant == null) {
+      throw StateError('Merchant not found in ledger');
+    }
+    if (merchant.ledgerType != ledgerType.databaseName) {
+      throw LedgerMismatchException(
+        recordType: 'merchant',
+        recordId: merchantId,
+        expectedLedger: ledgerType,
+      );
+    }
+  }
+
+  Future<void> _requireDebtLedger(int id, LedgerType ledgerType) async {
+    final debt = await (database.select(
+      database.debts,
+    )..where((table) => table.id.equals(id))).getSingleOrNull();
+    if (debt == null) throw StateError('Debt not found');
+    final merchant = await (database.select(
+      database.merchants,
+    )..where((table) => table.id.equals(debt.merchantId))).getSingleOrNull();
+    if (merchant?.ledgerType != ledgerType.databaseName) {
+      throw LedgerMismatchException(
+        recordType: 'debt',
+        recordId: id,
+        expectedLedger: ledgerType,
+      );
+    }
   }
 
   void _validateDebt(

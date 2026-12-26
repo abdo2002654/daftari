@@ -16,12 +16,20 @@ import '../../merchants/data/merchant_repository.dart';
 import '../data/debt_repository.dart';
 import '../../transactions/domain/new_transaction_reference.dart';
 import '../domain/debt_item.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
+import '../../../core/utils/phone_number_normalizer.dart';
 
 class DebtFormScreen extends StatefulWidget {
-  const DebtFormScreen({super.key, this.merchantId, this.debtId});
+  const DebtFormScreen({
+    super.key,
+    this.merchantId,
+    this.debtId,
+    this.ledgerType = LedgerType.payable,
+  });
 
   final int? merchantId;
   final int? debtId;
+  final LedgerType ledgerType;
 
   @override
   State<DebtFormScreen> createState() => _DebtFormScreenState();
@@ -29,6 +37,7 @@ class DebtFormScreen extends StatefulWidget {
 
 class _DebtFormScreenState extends State<DebtFormScreen> {
   final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _productNameController = TextEditingController();
@@ -69,7 +78,10 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
   Future<void> _loadExistingDebt() async {
     if (widget.debtId == null) return;
     final repository = getIt<DebtRepository>();
-    final debt = await repository.getById(widget.debtId!);
+    final debt = await repository.getById(
+      widget.debtId!,
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return;
     if (debt == null) return;
     final items = await repository.getItemsForDebt(debt.id);
@@ -96,7 +108,9 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
   }
 
   Future<void> _loadMerchantNames() async {
-    final merchants = await getIt<MerchantRepository>().getAll();
+    final merchants = await getIt<MerchantRepository>().getAll(
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return;
     setState(() => _merchants = merchants);
   }
@@ -146,6 +160,15 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
         _nameController.text.trim().isEmpty) {
       return;
     }
+    if (widget.ledgerType == LedgerType.receivable &&
+        _phoneController.text.trim().isNotEmpty &&
+        normalizePhoneNumber(_phoneController.text) == null) {
+      setState(() {});
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('رقم الهاتف غير صالح')));
+      return;
+    }
 
     try {
       final merchantId = await _resolveMerchantId();
@@ -158,6 +181,7 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
           description: _descriptionController.text,
           transactionDate: _transactionDate,
           items: _items,
+          ledgerType: widget.ledgerType,
         );
         unawaited(HapticFeedback.lightImpact());
         if (mounted) {
@@ -172,6 +196,7 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
           description: _descriptionController.text,
           transactionDate: _transactionDate,
           items: _items,
+          ledgerType: widget.ledgerType,
         );
         if (mounted) context.pop();
       }
@@ -353,6 +378,7 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
         final suggestions = await getIt<DebtRepository>().suggestItems(
           query: query,
           merchantId: widget.merchantId ?? _selectedMerchantId ?? 0,
+          ledgerType: widget.ledgerType,
         );
         if (!mounted ||
             request != _suggestionRequest ||
@@ -406,10 +432,21 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
     if (_selectedMerchantId != null) return _selectedMerchantId;
 
     final repository = getIt<MerchantRepository>();
-    final matches = await repository.findMatches(_nameController.text);
+    final matches = await repository.findMatches(
+      _nameController.text,
+      ledgerType: widget.ledgerType,
+    );
     if (!mounted) return null;
     if (matches.isNotEmpty) return matches.first.id;
-    return (await repository.create(_nameController.text)).id;
+    return (await repository.create(
+      _nameController.text,
+      ledgerType: widget.ledgerType,
+      phone:
+          widget.ledgerType == LedgerType.receivable &&
+              _phoneController.text.trim().isNotEmpty
+          ? normalizePhoneNumber(_phoneController.text)
+          : null,
+    )).id;
   }
 
   @override
@@ -474,6 +511,19 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
               ),
             ),
           const SizedBox(height: 12),
+          if (widget.ledgerType == LedgerType.receivable)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TextField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'رقم هاتف العميل',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
           Card(
             margin: EdgeInsets.zero,
             child: Padding(

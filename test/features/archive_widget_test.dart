@@ -19,6 +19,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:daftari/features/settings/presentation/settings_screen.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late AppDatabase database;
@@ -104,7 +105,7 @@ void main() {
       amount: 75,
       note: 'ملاحظة محفوظة في سجل الأرشيف',
     );
-    final groups = await archive.batchesGroupedByMerchant();
+    final groups = await archive.batchesGroupedByMerchant(ledgerType: LedgerType.payable);
     final batchId = groups.single.batches.single.batch.id;
 
     await _pump(tester, ArchiveBatchScreen(batchId: batchId));
@@ -202,23 +203,20 @@ Future<Merchant> _createSettledMerchant(
   required int amount,
   String? note,
 }) async {
-  final merchant = await merchants.create(name);
+  final merchant = await merchants.create(name, ledgerType: LedgerType.payable);
   await debts.create(
     merchantId: merchant.id,
     amount: amount,
     description: note,
-    transactionDate: DateTime(2020, 11, 1),
-  );
+    transactionDate: DateTime(2020, 11, 1), ledgerType: LedgerType.payable);
   final payment = await payments.create(
     merchantId: merchant.id,
     amount: amount,
     description: note,
-    transactionDate: DateTime(2020, 11, 2),
-  );
+    transactionDate: DateTime(2020, 11, 2), ledgerType: LedgerType.payable);
   final preview = await archive.previewSettlement(
     merchantId: merchant.id,
-    paymentId: payment.id,
-  );
-  await archive.archiveSettlement(preview!);
+    paymentId: payment.id, ledgerType: LedgerType.payable);
+  await archive.archiveSettlement(preview!, ledgerType: LedgerType.payable);
   return merchant;
 }

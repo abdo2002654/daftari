@@ -9,6 +9,7 @@ import '../../../core/widgets/empty_state.dart';
 import '../../debts/data/debt_repository.dart';
 import '../../payments/data/payment_repository.dart';
 import '../data/merchant_repository.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 enum MerchantBalanceType { due, credit }
 
@@ -32,9 +33,9 @@ class _MerchantBalancesScreenState extends State<MerchantBalancesScreen> {
 
   Future<List<_MerchantBalance>> _loadMerchants() async {
     final results = await Future.wait([
-      getIt<MerchantRepository>().getAll(),
-      getIt<DebtRepository>().getAll(),
-      getIt<PaymentRepository>().getAll(),
+      getIt<MerchantRepository>().getAll(ledgerType: LedgerType.payable),
+      getIt<DebtRepository>().getAll(ledgerType: LedgerType.payable),
+      getIt<PaymentRepository>().getAll(ledgerType: LedgerType.payable),
     ]);
     final merchants = results[0] as List<Merchant>;
     final debts = results[1] as List<Debt>;

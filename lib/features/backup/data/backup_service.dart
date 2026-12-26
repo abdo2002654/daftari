@@ -110,7 +110,7 @@ class BackupService {
 
     final manifest = {
       'appVersion': '1.0.0+1',
-      'formatVersion': 3,
+      'formatVersion': 4,
       'schemaVersion': AppDatabase.schemaVersionNumber,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'files': includedFiles,
@@ -290,9 +290,7 @@ class BackupService {
   Future<void> recoverInterruptedRestore() async {
     final documents = await _getDocumentsDirectory();
     final journalFile = File(p.join(documents.path, _journalFileName));
-    final commitMarker = File(
-      p.join(documents.path, _commitMarkerFileName),
-    );
+    final commitMarker = File(p.join(documents.path, _commitMarkerFileName));
     if (!await journalFile.exists()) {
       if (await commitMarker.exists()) await commitMarker.delete();
       return;
@@ -410,7 +408,8 @@ class BackupService {
       }
     } else if ((formatVersion != 1 &&
             formatVersion != 2 &&
-            formatVersion != 3) ||
+            formatVersion != 3 &&
+            formatVersion != 4) ||
         declaredSchema is! int ||
         declaredSchema != databaseVersion) {
       throw const BackupFormatException(
@@ -503,15 +502,13 @@ class BackupService {
         }
       }
       await database.select(database.merchants).get();
-      final itemTotals = await database
-          .customSelect('''
+      final itemTotals = await database.customSelect('''
             SELECT debts.id, debts.amount, SUM(debt_items.line_total) AS item_total
             FROM debts
             JOIN debt_items ON debt_items.debt_id = debts.id
             GROUP BY debts.id
             HAVING debts.amount != SUM(debt_items.line_total)
-          ''')
-          .get();
+          ''').get();
       if (itemTotals.isNotEmpty) {
         throw const BackupFormatException(
           'Debt amount does not match its product total',

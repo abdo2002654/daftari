@@ -9,6 +9,7 @@ import 'package:daftari/features/merchants/data/merchant_repository.dart';
 import 'package:daftari/features/payments/data/payment_repository.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late AppDatabase database;
@@ -26,7 +27,7 @@ void main() {
   });
 
   test('debt amount and items remain atomic and equal', () async {
-    final merchant = await merchants.create('Items Store');
+    final merchant = await merchants.create('Items Store', ledgerType: LedgerType.payable);
     final items = [
       const DebtItemInput(name: 'Tea', quantityMilli: 2500, unitPrice: 333),
       const DebtItemInput(name: 'Sugar', quantityMilli: 1000, unitPrice: 200),
@@ -34,8 +35,7 @@ void main() {
     final debt = await debts.create(
       merchantId: merchant.id,
       amount: 1033,
-      items: items,
-    );
+      items: items, ledgerType: LedgerType.payable);
     expect(
       (await debts.getItemsForDebt(
         debt.id,
@@ -44,10 +44,10 @@ void main() {
     );
 
     await expectLater(
-      debts.create(merchantId: merchant.id, amount: 1000, items: items),
+      debts.create(merchantId: merchant.id, amount: 1000, items: items, ledgerType: LedgerType.payable),
       throwsArgumentError,
     );
-    expect((await debts.forMerchant(merchant.id)).map((item) => item.id), [
+    expect((await debts.forMerchant(merchant.id, ledgerType: LedgerType.payable)).map((item) => item.id), [
       debt.id,
     ]);
 
@@ -64,11 +64,10 @@ void main() {
         amount: 200,
         items: const [
           DebtItemInput(name: 'Coffee', quantityMilli: 1000, unitPrice: 200),
-        ],
-      ),
+        ], ledgerType: LedgerType.payable),
       throwsA(anything),
     );
-    final unchanged = await debts.getById(debt.id);
+    final unchanged = await debts.getById(debt.id, ledgerType: LedgerType.payable);
     expect(unchanged?.amount, 1033);
     expect((await debts.getItemsForDebt(debt.id)).map((item) => item.name), [
       'Tea',
@@ -77,15 +76,14 @@ void main() {
   });
 
   test('product suggestions deduplicate and rank merchant items first', () async {
-    final merchant = await merchants.create('Current Store');
-    final otherMerchant = await merchants.create('Other Store');
+    final merchant = await merchants.create('Current Store', ledgerType: LedgerType.payable);
+    final otherMerchant = await merchants.create('Other Store', ledgerType: LedgerType.payable);
     final currentCoffee = await debts.create(
       merchantId: merchant.id,
       amount: 100,
       items: const [
         DebtItemInput(name: 'Coffee', quantityMilli: 1000, unitPrice: 100),
-      ],
-    );
+      ], ledgerType: LedgerType.payable);
     await debts.create(
       merchantId: merchant.id,
       amount: 200,
@@ -95,23 +93,20 @@ void main() {
           quantityMilli: 1000,
           unitPrice: 200,
         ),
-      ],
-    );
+      ], ledgerType: LedgerType.payable);
     await debts.create(
       merchantId: otherMerchant.id,
       amount: 300,
       items: const [
         DebtItemInput(name: 'coffee', quantityMilli: 1000, unitPrice: 300),
-      ],
-    );
+      ], ledgerType: LedgerType.payable);
     await database.customStatement(
       "UPDATE debts SET archived_at = 'archived' WHERE id = ${currentCoffee.id}",
     );
 
     final suggestions = await debts.suggestItems(
       query: 'COF',
-      merchantId: merchant.id,
-    );
+      merchantId: merchant.id, ledgerType: LedgerType.payable);
 
     expect(suggestions.map((item) => item.name), ['Coffee beans', 'Coffee']);
     expect(suggestions.last.unitPrice, 100);
@@ -126,27 +121,27 @@ void main() {
   });
 
   test('debt and payment updates affect the calculated balance', () async {
-    final merchant = await merchants.create('Balance Store');
-    final debt = await debts.create(merchantId: merchant.id, amount: 100);
-    final payment = await payments.create(merchantId: merchant.id, amount: 30);
+    final merchant = await merchants.create('Balance Store', ledgerType: LedgerType.payable);
+    final debt = await debts.create(merchantId: merchant.id, amount: 100, ledgerType: LedgerType.payable);
+    final payment = await payments.create(merchantId: merchant.id, amount: 30, ledgerType: LedgerType.payable);
 
-    expect(await merchants.balanceFor(merchant.id), 70);
+    expect(await merchants.balanceFor(merchant.id, ledgerType: LedgerType.payable), 70);
 
-    await debts.update(id: debt.id, amount: 150);
-    await payments.update(id: payment.id, amount: 50);
-    expect(await merchants.balanceFor(merchant.id), 100);
+    await debts.update(id: debt.id, amount: 150, ledgerType: LedgerType.payable);
+    await payments.update(id: payment.id, amount: 50, ledgerType: LedgerType.payable);
+    expect(await merchants.balanceFor(merchant.id, ledgerType: LedgerType.payable), 100);
   });
 
   test('deleting a debt does not delete payments', () async {
-    final merchant = await merchants.create('Timeline Store');
-    final debt = await debts.create(merchantId: merchant.id, amount: 100);
-    await payments.create(merchantId: merchant.id, amount: 40);
+    final merchant = await merchants.create('Timeline Store', ledgerType: LedgerType.payable);
+    final debt = await debts.create(merchantId: merchant.id, amount: 100, ledgerType: LedgerType.payable);
+    await payments.create(merchantId: merchant.id, amount: 40, ledgerType: LedgerType.payable);
 
-    await debts.delete(debt.id);
+    await debts.delete(debt.id, ledgerType: LedgerType.payable);
 
-    expect(await debts.forMerchant(merchant.id), isEmpty);
-    expect(await payments.forMerchant(merchant.id), hasLength(1));
-    expect(await merchants.balanceFor(merchant.id), -40);
+    expect(await debts.forMerchant(merchant.id, ledgerType: LedgerType.payable), isEmpty);
+    expect(await payments.forMerchant(merchant.id, ledgerType: LedgerType.payable), hasLength(1));
+    expect(await merchants.balanceFor(merchant.id, ledgerType: LedgerType.payable), -40);
   });
 
   test(
@@ -203,7 +198,7 @@ void main() {
       );
 
       final debtRepository = DebtRepository(database);
-      final legacyDebts = await debtRepository.getAll();
+      final legacyDebts = await debtRepository.getAll(ledgerType: LedgerType.payable);
       expect(legacyDebts.single.amount, 25);
       expect(
         await debtRepository.getItemsForDebt(legacyDebts.single.id),
@@ -211,7 +206,7 @@ void main() {
       );
 
       await expectLater(
-        debtRepository.create(merchantId: 1, amount: 0),
+        debtRepository.create(merchantId: 1, amount: 0, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
     },
@@ -220,21 +215,19 @@ void main() {
   test(
     'payment amount, description, and receipt path can be updated',
     () async {
-      final merchant = await merchants.create('Receipt Store');
+      final merchant = await merchants.create('Receipt Store', ledgerType: LedgerType.payable);
       final payment = await payments.create(
         merchantId: merchant.id,
         amount: 25,
         description: 'Old',
-        receiptPath: 'old.jpg',
-      );
+        receiptPath: 'old.jpg', ledgerType: LedgerType.payable);
 
       final updated = await payments.update(
         id: payment.id,
         amount: 45,
         description: 'Updated',
         receiptPath: 'new.jpg',
-        updateReceiptPath: true,
-      );
+        updateReceiptPath: true, ledgerType: LedgerType.payable);
 
       expect(updated.amount, 45);
       expect(updated.description, 'Updated');
@@ -245,40 +238,38 @@ void main() {
   test(
     'unknown debts need a description while payments stay positive',
     () async {
-      final merchant = await merchants.create('Validation Store');
+      final merchant = await merchants.create('Validation Store', ledgerType: LedgerType.payable);
       await expectLater(
-        debts.create(merchantId: merchant.id, amount: 0),
+        debts.create(merchantId: merchant.id, amount: 0, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
       final unknownDebt = await debts.create(
         merchantId: merchant.id,
         amount: 0,
-        description: 'Price not known yet',
-      );
+        description: 'Price not known yet', ledgerType: LedgerType.payable);
       expect(unknownDebt.amount, 0);
       expect(unknownDebt.description, 'Price not known yet');
       await expectLater(
-        payments.create(merchantId: merchant.id, amount: 0),
+        payments.create(merchantId: merchant.id, amount: 0, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
       await expectLater(
-        debts.create(merchantId: merchant.id, amount: -1),
+        debts.create(merchantId: merchant.id, amount: -1, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
       await expectLater(
-        debts.update(id: unknownDebt.id, amount: 0, description: '  '),
+        debts.update(id: unknownDebt.id, amount: 0, description: '  ', ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
       await expectLater(
-        payments.create(merchantId: merchant.id, amount: -10),
+        payments.create(merchantId: merchant.id, amount: -10, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
       await expectLater(
         payments.create(
           merchantId: merchant.id,
           amount: 10,
-          receiptPath: 'C:\\receipts\\receipt.jpg',
-        ),
+          receiptPath: 'C:\\receipts\\receipt.jpg', ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
     },
@@ -343,8 +334,8 @@ void main() {
         ),
       );
 
-      final migratedDebts = await DebtRepository(database).getAll();
-      final migratedPayments = await PaymentRepository(database).getAll();
+      final migratedDebts = await DebtRepository(database).getAll(ledgerType: LedgerType.payable);
+      final migratedPayments = await PaymentRepository(database).getAll(ledgerType: LedgerType.payable);
       expect(migratedDebts.single.amount, 0);
       expect(migratedDebts.single.createdAt, '2026-03-04T10:00:00Z');
       expect(migratedDebts.single.transactionDate, '2026-03-04');
@@ -361,8 +352,8 @@ void main() {
       expect(migratedPayment.transactionDate, '2026-03-05');
 
       final migratedMerchants = MerchantRepository(database);
-      await migratedMerchants.create('LEGACY STORE');
-      expect(await migratedMerchants.getAll(), hasLength(2));
+      await migratedMerchants.create('LEGACY STORE', ledgerType: LedgerType.payable);
+      expect(await migratedMerchants.getAll(ledgerType: LedgerType.payable), hasLength(2));
     },
   );
 
@@ -422,8 +413,8 @@ void main() {
       ),
     );
 
-    final migratedDebt = (await DebtRepository(database).getAll()).single;
-    final migratedPayment = (await PaymentRepository(database).getAll()).single;
+    final migratedDebt = (await DebtRepository(database).getAll(ledgerType: LedgerType.payable)).single;
+    final migratedPayment = (await PaymentRepository(database).getAll(ledgerType: LedgerType.payable)).single;
     expect(migratedDebt.amount, 100);
     expect(migratedDebt.description, 'Migrated debt');
     expect(migratedPayment.amount, 40);
@@ -501,8 +492,8 @@ void main() {
       ),
     );
 
-    final migratedDebt = (await DebtRepository(database).getAll()).single;
-    final migratedPayment = (await PaymentRepository(database).getAll()).single;
+    final migratedDebt = (await DebtRepository(database).getAll(ledgerType: LedgerType.payable)).single;
+    final migratedPayment = (await PaymentRepository(database).getAll(ledgerType: LedgerType.payable)).single;
     expect(migratedDebt.amount, 100);
     expect(migratedDebt.description, 'Existing debt');
     expect(migratedDebt.archiveBatchId, isNull);
@@ -511,7 +502,7 @@ void main() {
     expect(migratedPayment.receiptPath, 'proof.jpg');
     expect(migratedPayment.archiveBatchId, isNull);
     expect(migratedPayment.archivedAt, isNull);
-    expect(await MerchantRepository(database).balanceFor(1), 60);
+    expect(await MerchantRepository(database).balanceFor(1, ledgerType: LedgerType.payable), 60);
 
     final version = await database
         .customSelect('PRAGMA user_version')
@@ -526,50 +517,45 @@ void main() {
   });
 
   test('repository stores and retrieves 15-digit amounts', () async {
-    final merchant = await merchants.create('Large Amount Store');
+    final merchant = await merchants.create('Large Amount Store', ledgerType: LedgerType.payable);
     const amount = 123456789012345;
-    final debt = await debts.create(merchantId: merchant.id, amount: amount);
+    final debt = await debts.create(merchantId: merchant.id, amount: amount, ledgerType: LedgerType.payable);
     final payment = await payments.create(
       merchantId: merchant.id,
-      amount: amount,
-    );
+      amount: amount, ledgerType: LedgerType.payable);
 
     expect(debt.amount, amount);
     expect(payment.amount, amount);
     expect(Money.format(debt.amount), 'SDG 123,456,789,012,345');
-    expect(await merchants.balanceFor(merchant.id), 0);
+    expect(await merchants.balanceFor(merchant.id, ledgerType: LedgerType.payable), 0);
   });
 
   test(
     'transaction dates default to today and update without changing entry time',
     () async {
-      final merchant = await merchants.create('Date Store');
+      final merchant = await merchants.create('Date Store', ledgerType: LedgerType.payable);
       final debt = await debts.create(
         merchantId: merchant.id,
         amount: 100,
-        transactionDate: DateTime(2026, 3, 1),
-      );
+        transactionDate: DateTime(2026, 3, 1), ledgerType: LedgerType.payable);
       final debtCreatedAt = debt.createdAt;
       expect(debt.transactionDate, '2026-03-01');
 
       final updatedDebt = await debts.update(
         id: debt.id,
         amount: 120,
-        transactionDate: DateTime(2026, 3, 2),
-      );
+        transactionDate: DateTime(2026, 3, 2), ledgerType: LedgerType.payable);
       expect(updatedDebt.createdAt, debtCreatedAt);
       expect(updatedDebt.transactionDate, '2026-03-02');
 
       final payment = await payments.create(
         merchantId: merchant.id,
-        amount: 20,
-      );
+        amount: 20, ledgerType: LedgerType.payable);
       expect(payment.transactionDate, DateOnly.toStorage(DateOnly.today()));
       final updatedPayment = await payments.update(
         id: payment.id,
         amount: 30,
-        transactionDate: DateTime(2026, 3, 3),
-      );
+        transactionDate: DateTime(2026, 3, 3), ledgerType: LedgerType.payable);
       expect(updatedPayment.createdAt, payment.createdAt);
       expect(updatedPayment.transactionDate, '2026-03-03');
 
@@ -578,27 +564,24 @@ void main() {
         debts.create(
           merchantId: merchant.id,
           amount: 10,
-          transactionDate: tomorrow,
-        ),
+          transactionDate: tomorrow, ledgerType: LedgerType.payable),
         throwsArgumentError,
       );
     },
   );
 
   test('repository lists sort by transaction date descending', () async {
-    final merchant = await merchants.create('Date Order Store');
+    final merchant = await merchants.create('Date Order Store', ledgerType: LedgerType.payable);
     final newerTransaction = await debts.create(
       merchantId: merchant.id,
       amount: 20,
-      transactionDate: DateTime(2026, 3, 2),
-    );
+      transactionDate: DateTime(2026, 3, 2), ledgerType: LedgerType.payable);
     final olderTransaction = await debts.create(
       merchantId: merchant.id,
       amount: 10,
-      transactionDate: DateTime(2026, 3, 1),
-    );
+      transactionDate: DateTime(2026, 3, 1), ledgerType: LedgerType.payable);
 
-    final ordered = await debts.forMerchant(merchant.id);
+    final ordered = await debts.forMerchant(merchant.id, ledgerType: LedgerType.payable);
     expect(ordered.map((debt) => debt.id), [
       newerTransaction.id,
       olderTransaction.id,

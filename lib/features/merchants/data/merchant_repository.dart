@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/domain/ledger_mismatch_exception.dart';
+import '../../../core/domain/ledger_type.dart';
 import '../../../core/utils/merchant_normalizer.dart';
 import '../../ledger/data/active_record_query.dart';
 
@@ -28,16 +30,27 @@ class MerchantRepository {
 
   final AppDatabase database;
 
-  Future<List<Merchant>> findMatches(String rawName) async {
+  Future<List<Merchant>> findMatches(
+    String rawName, {
+    required LedgerType ledgerType,
+  }) async {
     final normalizedName = MerchantNormalizer.normalize(rawName);
     if (normalizedName.isEmpty) return const [];
     return (database.select(database.merchants)
-          ..where((table) => table.normalizedName.equals(normalizedName))
+          ..where(
+            (table) =>
+                table.normalizedName.equals(normalizedName) &
+                table.ledgerType.equals(ledgerType.databaseName),
+          )
           ..orderBy([(table) => OrderingTerm(expression: table.createdAt)]))
         .get();
   }
 
-  Future<Merchant> create(String rawName) async {
+  Future<Merchant> create(
+    String rawName, {
+    required LedgerType ledgerType,
+    String? phone,
+  }) async {
     final name = rawName.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (name.isEmpty) {
       throw ArgumentError('Merchant name cannot be empty');
@@ -56,32 +69,64 @@ class MerchantRepository {
             name: name,
             normalizedName: normalizedName,
             createdAt: now,
+            ledgerType: Value(ledgerType.databaseName),
+            phone: Value(phone),
           ),
         );
   }
 
-  Future<List<Merchant>> search(String query) {
+  Future<List<Merchant>> search(
+    String query, {
+    required LedgerType ledgerType,
+  }) {
     final normalized = MerchantNormalizer.normalize(query);
-    if (normalized.isEmpty) return database.select(database.merchants).get();
+    if (normalized.isEmpty) {
+      return (database.select(
+            database.merchants,
+          )..where((table) => table.ledgerType.equals(ledgerType.databaseName)))
+          .get();
+    }
     return (database.select(database.merchants)
-          ..where((table) => table.normalizedName.like('%$normalized%'))
+          ..where(
+            (table) =>
+                table.normalizedName.like('%$normalized%') &
+                table.ledgerType.equals(ledgerType.databaseName),
+          )
           ..orderBy([(table) => OrderingTerm(expression: table.name)]))
         .get();
   }
 
-  Future<List<Merchant>> getAll() {
-    return (database.select(
-      database.merchants,
-    )..orderBy([(table) => OrderingTerm(expression: table.name)])).get();
+  Future<List<Merchant>> getAll({required LedgerType ledgerType}) {
+    return (database.select(database.merchants)
+          ..where((table) => table.ledgerType.equals(ledgerType.databaseName))
+          ..orderBy([(table) => OrderingTerm(expression: table.name)]))
+        .get();
   }
 
-  Future<int> balanceFor(int merchantId) async {
+  Future<Merchant?> getById(int merchantId) => (database.select(
+    database.merchants,
+  )..where((table) => table.id.equals(merchantId))).getSingleOrNull();
+
+  Future<void> updatePhone(int merchantId, String? phone) async {
+    final updated =
+        await (database.update(database.merchants)
+              ..where((table) => table.id.equals(merchantId)))
+            .write(MerchantsCompanion(phone: Value(phone)));
+    if (updated != 1) throw StateError('Merchant not found');
+  }
+
+  Future<int> balanceFor(
+    int merchantId, {
+    required LedgerType ledgerType,
+  }) async {
     final debtRows = await ActiveRecordQuery.debts(
       database,
+      ledgerType: ledgerType,
       merchantId: merchantId,
     );
     final paymentRows = await ActiveRecordQuery.payments(
       database,
+      ledgerType: ledgerType,
       merchantId: merchantId,
     );
     final debts = debtRows.fold<int>(0, (sum, debt) => sum + debt.amount);
@@ -96,6 +141,7 @@ class MerchantRepository {
     required List<Merchant> merchants,
     required List<Debt> debts,
     required List<Payment> payments,
+    required LedgerType ledgerType,
   }) {
     final balances = <int, int>{
       for (final merchant in merchants) merchant.id: 0,
@@ -126,6 +172,7 @@ class MerchantRepository {
   List<MerchantBalance> mostIndebted(
     List<MerchantBalance> balances, {
     int limit = 3,
+    required LedgerType ledgerType,
   }) {
     final due = balances.where((item) => item.balance > 0).toList()
       ..sort((left, right) {
@@ -137,7 +184,11 @@ class MerchantRepository {
     return due.take(limit).toList(growable: false);
   }
 
-  Future<void> rename(int merchantId, String rawName) async {
+  Future<void> rename(
+    int merchantId,
+    String rawName, {
+    required LedgerType ledgerType,
+  }) async {
     final name = rawName.trim().replaceAll(RegExp(r'\s+'), ' ');
     final normalizedName = MerchantNormalizer.normalize(name);
     if (normalizedName.isEmpty) {
@@ -145,14 +196,17 @@ class MerchantRepository {
     }
 
     final updated =
-        await (database.update(
-          database.merchants,
-        )..where((table) => table.id.equals(merchantId))).write(
-          MerchantsCompanion(
-            name: Value(name),
-            normalizedName: Value(normalizedName),
-          ),
-        );
+        await (database.update(database.merchants)..where(
+              (table) =>
+                  table.id.equals(merchantId) &
+                  table.ledgerType.equals(ledgerType.databaseName),
+            ))
+            .write(
+              MerchantsCompanion(
+                name: Value(name),
+                normalizedName: Value(normalizedName),
+              ),
+            );
     if (updated == 0) {
       throw StateError('Merchant not found');
     }
@@ -161,9 +215,14 @@ class MerchantRepository {
   Future<MerchantMergePreview> previewMerge({
     required int targetMerchantId,
     required int sourceMerchantId,
+    required LedgerType ledgerType,
   }) async {
     _validateMergeIds(targetMerchantId, sourceMerchantId);
-    await _requireMerchants(targetMerchantId, sourceMerchantId);
+    await _requireMerchants(
+      targetMerchantId,
+      sourceMerchantId,
+      ledgerType: ledgerType,
+    );
 
     final targetDebts = await _debtTotals(targetMerchantId);
     final sourceDebts = await _debtTotals(sourceMerchantId);
@@ -184,10 +243,15 @@ class MerchantRepository {
   Future<void> mergeInto({
     required int targetMerchantId,
     required int sourceMerchantId,
+    required LedgerType ledgerType,
   }) async {
     _validateMergeIds(targetMerchantId, sourceMerchantId);
     await database.transaction(() async {
-      await _requireMerchants(targetMerchantId, sourceMerchantId);
+      await _requireMerchants(
+        targetMerchantId,
+        sourceMerchantId,
+        ledgerType: ledgerType,
+      );
       await (database.update(database.debts)
             ..where((table) => table.merchantId.equals(sourceMerchantId)))
           .write(DebtsCompanion(merchantId: Value(targetMerchantId)));
@@ -212,12 +276,26 @@ class MerchantRepository {
     }
   }
 
-  Future<void> _requireMerchants(int targetId, int sourceId) async {
+  Future<void> _requireMerchants(
+    int targetId,
+    int sourceId, {
+    required LedgerType ledgerType,
+  }) async {
     final merchants = await (database.select(
       database.merchants,
     )..where((table) => table.id.isIn([targetId, sourceId]))).get();
-    if (merchants.length != 2) {
+    final byId = {for (final merchant in merchants) merchant.id: merchant};
+    if (!byId.containsKey(targetId) || !byId.containsKey(sourceId)) {
       throw StateError('Both merchants must exist');
+    }
+    for (final id in [targetId, sourceId]) {
+      if (byId[id]?.ledgerType != ledgerType.databaseName) {
+        throw LedgerMismatchException(
+          recordType: 'merchant',
+          recordId: id,
+          expectedLedger: ledgerType,
+        );
+      }
     }
   }
 
@@ -253,8 +331,21 @@ class MerchantRepository {
     );
   }
 
-  Future<void> deleteIfUnused(int merchantId) async {
+  Future<void> deleteIfUnused(
+    int merchantId, {
+    required LedgerType ledgerType,
+  }) async {
     await database.transaction(() async {
+      final merchant =
+          await (database.select(database.merchants)..where(
+                (table) =>
+                    table.id.equals(merchantId) &
+                    table.ledgerType.equals(ledgerType.databaseName),
+              ))
+              .getSingleOrNull();
+      if (merchant == null) {
+        throw StateError('Merchant not found in ledger');
+      }
       final debts =
           await (database.select(database.debts)
                 ..where((table) => table.merchantId.equals(merchantId))

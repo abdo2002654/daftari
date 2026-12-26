@@ -60,6 +60,9 @@ class _DaftariAppState extends State<DaftariApp> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadPreferences();
+      if (_onboardingDone) {
+        AppRouter.setInitialLocationForPreference();
+      }
     });
   }
 
@@ -192,9 +195,7 @@ class _DaftariAppState extends State<DaftariApp> with WidgetsBindingObserver {
     if (_appLocked && _onboardingDone) {
       return _buildHomeApp(
         home: AppMotion.fadeIn(
-          AppLockScreen(
-            onUnlocked: () => setState(() => _appLocked = false),
-          ),
+          AppLockScreen(onUnlocked: () => setState(() => _appLocked = false)),
         ),
       );
     }

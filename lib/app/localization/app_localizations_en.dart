@@ -15,7 +15,100 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashboard => 'Dashboard';
 
   @override
+  String get stats => 'Statistics';
+
+  @override
+  String get statsComingSoon => 'Statistics coming soon';
+
+  @override
+  String get startTab => 'Opening tab';
+
+  @override
+  String get startTabMerchants => 'Merchants';
+
+  @override
+  String get startTabCustomers => 'Customers';
+
+  @override
+  String get startTabLastUsed => 'Last used tab';
+
+  @override
+  String get onboardingChoiceTitle => 'Choose how to use Daftari';
+
+  @override
+  String get onboardingChoiceDescription => 'Choose what you want to manage';
+
+  @override
+  String get onboardingChoiceMerchants => 'Merchants';
+
+  @override
+  String get onboardingChoiceCustomers => 'Customers';
+
+  @override
+  String get onboardingChoiceBoth => 'Merchants and customers';
+
+  @override
   String get merchants => 'Merchants';
+
+  @override
+  String get customers => 'Customers';
+
+  @override
+  String get addCreditSale => 'Add credit sale';
+
+  @override
+  String get addCollection => 'Add collection';
+
+  @override
+  String get creditSaleType => 'Credit sale';
+
+  @override
+  String get collectionType => 'Collection';
+
+  @override
+  String get mostIndebtedCustomers => 'Most indebted customers';
+
+  @override
+  String get settledPayable => 'Settled payable';
+
+  @override
+  String get settledReceivable => 'Settled receivable';
+
+  @override
+  String get receivableEmptyMerchants => 'No customers';
+
+  @override
+  String get receivableEmptyTransactions => 'No transactions';
+
+  @override
+  String get creditSaleFormTitle => 'Add credit sale';
+
+  @override
+  String get collectionFormTitle => 'Add collection';
+
+  @override
+  String get archiveConfirmation => 'Archive this item?';
+
+  @override
+  String get deleteConfirmation => 'Delete this item?';
+
+  @override
+  String get mergeConfirmation => 'Merge merchants?';
+
+  @override
+  String get receivableOwedToMe => 'Owed to me';
+
+  @override
+  String get receivableCustomerAdvance => 'Customer advance';
+
+  @override
+  String get noReceivables => 'No receivables';
+
+  @override
+  String get totalCreditSales => 'Total credit sales';
+
+  @override
+  String get totalCollections => 'Total collections';
 
   @override
   String get settings => 'Settings';

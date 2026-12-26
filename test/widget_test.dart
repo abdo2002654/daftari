@@ -14,6 +14,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
   for (var attempt = 0; attempt < 20 && finder.evaluate().isEmpty; attempt++) {
@@ -145,12 +146,11 @@ void main() {
   testWidgets('dashboard shows credit as a green absolute amount', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Credit Store');
-    await getIt<DebtRepository>().create(merchantId: merchant.id, amount: 100);
+    final merchant = await getIt<MerchantRepository>().create('Credit Store', ledgerType: LedgerType.payable);
+    await getIt<DebtRepository>().create(merchantId: merchant.id, amount: 100, ledgerType: LedgerType.payable);
     await getIt<PaymentRepository>().create(
       merchantId: merchant.id,
-      amount: 150,
-    );
+      amount: 150, ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -171,17 +171,15 @@ void main() {
     tester,
   ) async {
     final merchants = getIt<MerchantRepository>();
-    final unknownMerchant = await merchants.create('Alert Merchant');
-    final regularMerchant = await merchants.create('Regular Merchant');
+    final unknownMerchant = await merchants.create('Alert Merchant', ledgerType: LedgerType.payable);
+    final regularMerchant = await merchants.create('Regular Merchant', ledgerType: LedgerType.payable);
     await getIt<DebtRepository>().create(
       merchantId: unknownMerchant.id,
       amount: 0,
-      description: 'Amount pending',
-    );
+      description: 'Amount pending', ledgerType: LedgerType.payable);
     await getIt<DebtRepository>().create(
       merchantId: regularMerchant.id,
-      amount: 20,
-    );
+      amount: 20, ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -221,18 +219,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final merchantRepository = getIt<MerchantRepository>();
-    final debtMerchant = await merchantRepository.create('Debt Store');
-    final paymentMerchant = await merchantRepository.create('Payment Store');
+    final debtMerchant = await merchantRepository.create('Debt Store', ledgerType: LedgerType.payable);
+    final paymentMerchant = await merchantRepository.create('Payment Store', ledgerType: LedgerType.payable);
     await getIt<DebtRepository>().create(
       merchantId: debtMerchant.id,
       amount: 100,
-      description: 'Stock purchase',
-    );
+      description: 'Stock purchase', ledgerType: LedgerType.payable);
     await getIt<PaymentRepository>().create(
       merchantId: paymentMerchant.id,
       amount: 30,
-      description: 'Paid in cash',
-    );
+      description: 'Paid in cash', ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -292,7 +288,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
-    expect(await getIt<PaymentRepository>().getAll(), isEmpty);
+    expect(await getIt<PaymentRepository>().getAll(ledgerType: LedgerType.payable), isEmpty);
 
     await dragUntilFound(tester, find.textContaining('Stock purchase'));
     await tester.ensureVisible(find.textContaining('Stock purchase'));
@@ -326,27 +322,27 @@ void main() {
     expect(find.text('Delete this debt?'), findsOneWidget);
     await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
-    expect(await getIt<DebtRepository>().getAll(), isEmpty);
+    expect(await getIt<DebtRepository>().getAll(ledgerType: LedgerType.payable), isEmpty);
   });
 
   testWidgets('dashboard debt total opens only merchants with a due balance', (
     tester,
   ) async {
     final merchants = getIt<MerchantRepository>();
-    final dueMerchant = await merchants.create('Due Store');
-    final settledMerchant = await merchants.create('Settled Store');
-    final partialMerchant = await merchants.create('Partial Store');
-    final creditMerchant = await merchants.create('Credit Store');
+    final dueMerchant = await merchants.create('Due Store', ledgerType: LedgerType.payable);
+    final settledMerchant = await merchants.create('Settled Store', ledgerType: LedgerType.payable);
+    final partialMerchant = await merchants.create('Partial Store', ledgerType: LedgerType.payable);
+    final creditMerchant = await merchants.create('Credit Store', ledgerType: LedgerType.payable);
     final debts = getIt<DebtRepository>();
     final payments = getIt<PaymentRepository>();
 
-    await debts.create(merchantId: dueMerchant.id, amount: 80);
-    await debts.create(merchantId: settledMerchant.id, amount: 50);
-    await payments.create(merchantId: settledMerchant.id, amount: 50);
-    await debts.create(merchantId: partialMerchant.id, amount: 100);
-    await payments.create(merchantId: partialMerchant.id, amount: 25);
-    await debts.create(merchantId: creditMerchant.id, amount: 100);
-    await payments.create(merchantId: creditMerchant.id, amount: 130);
+    await debts.create(merchantId: dueMerchant.id, amount: 80, ledgerType: LedgerType.payable);
+    await debts.create(merchantId: settledMerchant.id, amount: 50, ledgerType: LedgerType.payable);
+    await payments.create(merchantId: settledMerchant.id, amount: 50, ledgerType: LedgerType.payable);
+    await debts.create(merchantId: partialMerchant.id, amount: 100, ledgerType: LedgerType.payable);
+    await payments.create(merchantId: partialMerchant.id, amount: 25, ledgerType: LedgerType.payable);
+    await debts.create(merchantId: creditMerchant.id, amount: 100, ledgerType: LedgerType.payable);
+    await payments.create(merchantId: creditMerchant.id, amount: 130, ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -375,15 +371,13 @@ void main() {
     tester,
   ) async {
     final merchant = await getIt<MerchantRepository>().create(
-      'Payment History Store',
-    );
+      'Payment History Store', ledgerType: LedgerType.payable);
     await getIt<PaymentRepository>().create(
       merchantId: merchant.id,
       amount: 45,
-      description: 'Payment receipt',
-    );
+      description: 'Payment receipt', ledgerType: LedgerType.payable);
     expect(
-      (await getIt<PaymentRepository>().getAll()).single.receiptPath,
+      (await getIt<PaymentRepository>().getAll(ledgerType: LedgerType.payable)).single.receiptPath,
       isNull,
     );
 
@@ -430,7 +424,7 @@ void main() {
   testWidgets('matching merchant is reused without a confirmation dialog', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Existing Store');
+    final merchant = await getIt<MerchantRepository>().create('Existing Store', ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -456,21 +450,19 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    final debt = (await getIt<DebtRepository>().getAll()).single;
+    final debt = (await getIt<DebtRepository>().getAll(ledgerType: LedgerType.payable)).single;
     expect(debt.merchantId, merchant.id);
-    expect(await getIt<MerchantRepository>().getAll(), hasLength(1));
+    expect(await getIt<MerchantRepository>().getAll(ledgerType: LedgerType.payable), hasLength(1));
   });
 
   testWidgets('merchant payment without a receipt can open edit', (
     tester,
   ) async {
     final merchant = await getIt<MerchantRepository>().create(
-      'Merchant Receipt Store',
-    );
+      'Merchant Receipt Store', ledgerType: LedgerType.payable);
     await getIt<PaymentRepository>().create(
       merchantId: merchant.id,
-      amount: 25,
-    );
+      amount: 25, ledgerType: LedgerType.payable);
 
     await tester.pumpWidget(const DaftariApp());
     await tester.pumpAndSettle();
@@ -534,7 +526,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
-      expect((await getIt<DebtRepository>().getAll()).single.amount, 0);
+      expect((await getIt<DebtRepository>().getAll(ledgerType: LedgerType.payable)).single.amount, 0);
       await tester.tap(find.byTooltip('Notifications'));
       await tester.pumpAndSettle();
       expect(find.text('Amount not known yet'), findsOneWidget);
@@ -555,7 +547,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
-      expect((await getIt<DebtRepository>().getAll()).single.amount, 10);
+      expect((await getIt<DebtRepository>().getAll(ledgerType: LedgerType.payable)).single.amount, 10);
       expect(find.text('Amount not known yet'), findsNothing);
       expect(find.byType(BottomSheet), findsNothing);
     },
@@ -700,27 +692,23 @@ void main() {
   testWidgets('settlement archive is confirmed and undo restores its prefix', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Archive Store');
+    final merchant = await getIt<MerchantRepository>().create('Archive Store', ledgerType: LedgerType.payable);
     await getIt<DebtRepository>().create(
       merchantId: merchant.id,
       amount: 100,
-      transactionDate: DateTime(2020, 12, 1),
-    );
+      transactionDate: DateTime(2020, 12, 1), ledgerType: LedgerType.payable);
     final partialPayment = await getIt<PaymentRepository>().create(
       merchantId: merchant.id,
       amount: 40,
-      transactionDate: DateTime(2020, 12, 2),
-    );
+      transactionDate: DateTime(2020, 12, 2), ledgerType: LedgerType.payable);
     final settlingPayment = await getIt<PaymentRepository>().create(
       merchantId: merchant.id,
       amount: 60,
-      transactionDate: DateTime(2020, 12, 3),
-    );
+      transactionDate: DateTime(2020, 12, 3), ledgerType: LedgerType.payable);
     final laterDebt = await getIt<DebtRepository>().create(
       merchantId: merchant.id,
       amount: 10,
-      transactionDate: DateTime(2020, 12, 4),
-    );
+      transactionDate: DateTime(2020, 12, 4), ledgerType: LedgerType.payable);
 
     AppRouter.router.go('/merchants/${merchant.id}');
     await tester.pumpWidget(const DaftariApp());
@@ -746,7 +734,7 @@ void main() {
     );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(await getIt<ArchiveRepository>().batchCount(), 0);
+    expect(await getIt<ArchiveRepository>().batchCount(ledgerType: LedgerType.payable), 0);
 
     await tester.tap(find.text('Archive settled account'));
     await tester.pumpAndSettle();
@@ -754,37 +742,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Account archived'), findsOneWidget);
-    expect(await getIt<ArchiveRepository>().batchCount(), 1);
+    expect(await getIt<ArchiveRepository>().batchCount(ledgerType: LedgerType.payable), 1);
     expect(
-      (await getIt<DebtRepository>().forMerchant(merchant.id)).single.id,
+      (await getIt<DebtRepository>().forMerchant(merchant.id, ledgerType: LedgerType.payable)).single.id,
       laterDebt.id,
     );
-    expect(await getIt<PaymentRepository>().forMerchant(merchant.id), isEmpty);
-    expect(await getIt<MerchantRepository>().balanceFor(merchant.id), 10);
+    expect(await getIt<PaymentRepository>().forMerchant(merchant.id, ledgerType: LedgerType.payable), isEmpty);
+    expect(await getIt<MerchantRepository>().balanceFor(merchant.id, ledgerType: LedgerType.payable), 10);
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
 
-    expect(await getIt<ArchiveRepository>().batchCount(), 0);
+    expect(await getIt<ArchiveRepository>().batchCount(ledgerType: LedgerType.payable), 0);
     expect(
       (await getIt<DebtRepository>().forMerchant(
-        merchant.id,
-      )).map((debt) => debt.id),
+        merchant.id, ledgerType: LedgerType.payable)).map((debt) => debt.id),
       containsAll([laterDebt.id]),
     );
     expect(
       (await getIt<PaymentRepository>().forMerchant(
-        merchant.id,
-      )).map((payment) => payment.id),
+        merchant.id, ledgerType: LedgerType.payable)).map((payment) => payment.id),
       containsAll([partialPayment.id, settlingPayment.id]),
     );
-    expect(await getIt<MerchantRepository>().balanceFor(merchant.id), 10);
+    expect(await getIt<MerchantRepository>().balanceFor(merchant.id, ledgerType: LedgerType.payable), 10);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('rename merchant cancel reports no widget exception', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Rename Store');
+    final merchant = await getIt<MerchantRepository>().create('Rename Store', ledgerType: LedgerType.payable);
 
     await openRenameMerchantDialog(tester, merchantName: merchant.name);
     await tester.tap(find.text('Cancel'));
@@ -796,7 +782,7 @@ void main() {
   testWidgets('rename merchant dialog dismisses when tapping outside', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Outside Store');
+    final merchant = await getIt<MerchantRepository>().create('Outside Store', ledgerType: LedgerType.payable);
     await openRenameMerchantDialog(tester, merchantName: merchant.name);
 
     await tester.tapAt(const Offset(10, 10));
@@ -808,7 +794,7 @@ void main() {
   testWidgets('rename merchant dialog dismisses with system back', (
     tester,
   ) async {
-    final merchant = await getIt<MerchantRepository>().create('Back Store');
+    final merchant = await getIt<MerchantRepository>().create('Back Store', ledgerType: LedgerType.payable);
     await openRenameMerchantDialog(tester, merchantName: merchant.name);
 
     await tester.binding.handlePopRoute();
@@ -821,8 +807,7 @@ void main() {
     'rename merchant keeps the old name after editing and cancelling',
     (tester) async {
       final merchant = await getIt<MerchantRepository>().create(
-        'Unchanged Store',
-      );
+        'Unchanged Store', ledgerType: LedgerType.payable);
       await openRenameMerchantDialog(tester, merchantName: merchant.name);
       await tester.enterText(
         find.byKey(const Key('rename-merchant-field')),
@@ -832,7 +817,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        (await getIt<MerchantRepository>().getAll()).single.name,
+        (await getIt<MerchantRepository>().getAll(ledgerType: LedgerType.payable)).single.name,
         'Unchanged Store',
       );
       expect(tester.takeException(), isNull);

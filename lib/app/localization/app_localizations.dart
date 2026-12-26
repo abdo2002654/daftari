@@ -107,11 +107,197 @@ abstract class AppLocalizations {
   /// **'لوحة التحكم'**
   String get dashboard;
 
+  /// No description provided for @stats.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإحصائيات'**
+  String get stats;
+
+  /// No description provided for @statsComingSoon.
+  ///
+  /// In ar, this message translates to:
+  /// **'الإحصائيات قريباً'**
+  String get statsComingSoon;
+
+  /// No description provided for @startTab.
+  ///
+  /// In ar, this message translates to:
+  /// **'التبويب الافتتاحي'**
+  String get startTab;
+
+  /// No description provided for @startTabMerchants.
+  ///
+  /// In ar, this message translates to:
+  /// **'التجار'**
+  String get startTabMerchants;
+
+  /// No description provided for @startTabCustomers.
+  ///
+  /// In ar, this message translates to:
+  /// **'العملاء'**
+  String get startTabCustomers;
+
+  /// No description provided for @startTabLastUsed.
+  ///
+  /// In ar, this message translates to:
+  /// **'آخر تبويب مستخدم'**
+  String get startTabLastUsed;
+
+  /// No description provided for @onboardingChoiceTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر طريقة استخدام دفتري'**
+  String get onboardingChoiceTitle;
+
+  /// No description provided for @onboardingChoiceDescription.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر ما تريد إدارته'**
+  String get onboardingChoiceDescription;
+
+  /// No description provided for @onboardingChoiceMerchants.
+  ///
+  /// In ar, this message translates to:
+  /// **'التجار'**
+  String get onboardingChoiceMerchants;
+
+  /// No description provided for @onboardingChoiceCustomers.
+  ///
+  /// In ar, this message translates to:
+  /// **'العملاء'**
+  String get onboardingChoiceCustomers;
+
+  /// No description provided for @onboardingChoiceBoth.
+  ///
+  /// In ar, this message translates to:
+  /// **'التجار والعملاء'**
+  String get onboardingChoiceBoth;
+
   /// No description provided for @merchants.
   ///
   /// In ar, this message translates to:
   /// **'التجار'**
   String get merchants;
+
+  /// No description provided for @customers.
+  ///
+  /// In ar, this message translates to:
+  /// **'العملاء'**
+  String get customers;
+
+  /// No description provided for @addCreditSale.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة بيع آجل'**
+  String get addCreditSale;
+
+  /// No description provided for @addCollection.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة تحصيل'**
+  String get addCollection;
+
+  /// No description provided for @creditSaleType.
+  ///
+  /// In ar, this message translates to:
+  /// **'بيع آجل'**
+  String get creditSaleType;
+
+  /// No description provided for @collectionType.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحصيل'**
+  String get collectionType;
+
+  /// No description provided for @mostIndebtedCustomers.
+  ///
+  /// In ar, this message translates to:
+  /// **'أكثر العملاء مديونية'**
+  String get mostIndebtedCustomers;
+
+  /// No description provided for @settledPayable.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب مدفوع'**
+  String get settledPayable;
+
+  /// No description provided for @settledReceivable.
+  ///
+  /// In ar, this message translates to:
+  /// **'حساب مسدد'**
+  String get settledReceivable;
+
+  /// No description provided for @receivableEmptyMerchants.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا يوجد عملاء'**
+  String get receivableEmptyMerchants;
+
+  /// No description provided for @receivableEmptyTransactions.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد معاملات'**
+  String get receivableEmptyTransactions;
+
+  /// No description provided for @creditSaleFormTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة بيع آجل'**
+  String get creditSaleFormTitle;
+
+  /// No description provided for @collectionFormTitle.
+  ///
+  /// In ar, this message translates to:
+  /// **'إضافة تحصيل'**
+  String get collectionFormTitle;
+
+  /// No description provided for @archiveConfirmation.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد أرشفة هذا العنصر؟'**
+  String get archiveConfirmation;
+
+  /// No description provided for @deleteConfirmation.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد الحذف؟'**
+  String get deleteConfirmation;
+
+  /// No description provided for @mergeConfirmation.
+  ///
+  /// In ar, this message translates to:
+  /// **'هل تريد دمج التجار؟'**
+  String get mergeConfirmation;
+
+  /// No description provided for @receivableOwedToMe.
+  ///
+  /// In ar, this message translates to:
+  /// **'مستحق لي'**
+  String get receivableOwedToMe;
+
+  /// No description provided for @receivableCustomerAdvance.
+  ///
+  /// In ar, this message translates to:
+  /// **'سلف العميل'**
+  String get receivableCustomerAdvance;
+
+  /// No description provided for @noReceivables.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد مستحقات'**
+  String get noReceivables;
+
+  /// No description provided for @totalCreditSales.
+  ///
+  /// In ar, this message translates to:
+  /// **'إجمالي المبيعات الآجلة'**
+  String get totalCreditSales;
+
+  /// No description provided for @totalCollections.
+  ///
+  /// In ar, this message translates to:
+  /// **'إجمالي التحصيلات'**
+  String get totalCollections;
 
   /// No description provided for @settings.
   ///

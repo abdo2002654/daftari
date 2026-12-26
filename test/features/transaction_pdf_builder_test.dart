@@ -7,6 +7,7 @@ import 'package:daftari/features/transactions/data/transaction_pdf_builder.dart'
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,8 +46,7 @@ void main() {
       amount: amount,
       transactionDate: DateTime(2026, 12, 20),
       description: 'ملاحظة mixed English',
-      items: items,
-    );
+      items: items, ledgerType: LedgerType.payable);
     final rows = await DebtRepository(database).getItemsForDebt(debt.id);
     final builder = const TransactionPdfBuilder();
     final arabic = await builder.buildPdf(

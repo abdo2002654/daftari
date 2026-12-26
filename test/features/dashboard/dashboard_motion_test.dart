@@ -12,6 +12,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late AppDatabase database;
@@ -39,11 +40,10 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final merchant = await getIt<MerchantRepository>().create('Market');
+      final merchant = await getIt<MerchantRepository>().create('Market', ledgerType: LedgerType.payable);
       await getIt<DebtRepository>().create(
         merchantId: merchant.id,
-        amount: 100,
-      );
+        amount: 100, ledgerType: LedgerType.payable);
 
       await tester.pumpWidget(_dashboardApp(disableAnimations: false));
       await tester.pumpAndSettle();
@@ -64,8 +64,7 @@ void main() {
 
       await getIt<PaymentRepository>().create(
         merchantId: merchant.id,
-        amount: 100,
-      );
+        amount: 100, ledgerType: LedgerType.payable);
       await cubit.load();
       await tester.pump(const Duration(milliseconds: 100));
       expect(netLabel('Due'), findsOneWidget);
@@ -75,8 +74,7 @@ void main() {
 
       await getIt<PaymentRepository>().create(
         merchantId: merchant.id,
-        amount: 10,
-      );
+        amount: 10, ledgerType: LedgerType.payable);
       await cubit.load();
       await tester.pumpAndSettle();
       expect(netLabel('Credit balance'), findsOneWidget);

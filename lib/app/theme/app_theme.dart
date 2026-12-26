@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../presentation/ledger_presentation.dart';
+
 abstract final class AppTheme {
   static const teal = Color.fromARGB(255, 0, 195, 255);
   static const warmWhite = Color(0xFFF8F5EE);
@@ -56,6 +58,9 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      extensions: <ThemeExtension<dynamic>>[
+        LedgerPresentation.defaults(scheme.brightness),
+      ],
       fontFamily: 'GoogleSans',
       fontFamilyFallback: const ['Cairo'],
       textTheme: textTheme,

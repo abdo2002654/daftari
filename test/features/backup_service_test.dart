@@ -15,6 +15,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 void main() {
   late Directory documents;
@@ -78,7 +79,7 @@ void main() {
       final manifest =
           jsonDecode(utf8.decode(archive.findFile('manifest.json')!.content))
               as Map<String, dynamic>;
-      expect(manifest['formatVersion'], 3);
+      expect(manifest['formatVersion'], 4);
       expect(manifest['schemaVersion'], AppDatabase.schemaVersionNumber);
     },
   );
@@ -88,7 +89,7 @@ void main() {
     () async {
       final merchant = await MerchantRepository(
         database,
-      ).create('Current Store');
+      ).create('Current Store', ledgerType: LedgerType.payable);
       final corruptFile = File(p.join(documents.path, 'corrupt.zip'));
       await corruptFile.writeAsBytes([1, 2, 3, 4]);
 
@@ -103,14 +104,14 @@ void main() {
         ),
       );
       expect(
-        (await MerchantRepository(database).getAll()).single.id,
+        (await MerchantRepository(database).getAll(ledgerType: LedgerType.payable)).single.id,
         merchant.id,
       );
     },
   );
 
   test('unsupported database schema leaves current data untouched', () async {
-    final merchant = await MerchantRepository(database).create('Current Store');
+    final merchant = await MerchantRepository(database).create('Current Store', ledgerType: LedgerType.payable);
     final archive = Archive()
       ..addFile(
         ArchiveFile(
@@ -148,7 +149,7 @@ void main() {
       ),
     );
     expect(
-      (await MerchantRepository(database).getAll()).single.id,
+      (await MerchantRepository(database).getAll(ledgerType: LedgerType.payable)).single.id,
       merchant.id,
     );
   });
@@ -158,10 +159,10 @@ void main() {
     () async {
       final merchant = await MerchantRepository(
         database,
-      ).create('Original Store');
+      ).create('Original Store', ledgerType: LedgerType.payable);
       await DebtRepository(
         database,
-      ).create(merchantId: merchant.id, amount: 125);
+      ).create(merchantId: merchant.id, amount: 125, ledgerType: LedgerType.payable);
       final receipts = Directory(p.join(documents.path, 'receipts'));
       await receipts.create();
       final receipt = File(p.join(receipts.path, 'receipt.jpg'));
@@ -197,9 +198,9 @@ void main() {
       database = AppDatabase(NativeDatabase(databaseFile));
       final restoredMerchant = (await MerchantRepository(
         database,
-      ).getAll()).single;
+      ).getAll(ledgerType: LedgerType.payable)).single;
       expect(restoredMerchant.name, 'Original Store');
-      expect((await DebtRepository(database).getAll()).single.amount, 125);
+      expect((await DebtRepository(database).getAll(ledgerType: LedgerType.payable)).single.amount, 125);
       expect(await receipt.readAsBytes(), [9, 8, 7]);
       expect(
         await File(
@@ -216,15 +217,14 @@ void main() {
       final merchants = MerchantRepository(database);
       final debts = DebtRepository(database);
       final payments = PaymentRepository(database);
-      final merchant = await merchants.create('Round Trip Store');
+      final merchant = await merchants.create('Round Trip Store', ledgerType: LedgerType.payable);
       await debts.create(
         merchantId: merchant.id,
         amount: 750,
         description: 'Original debt',
         items: const [
           DebtItemInput(name: 'Tea', quantityMilli: 2500, unitPrice: 300),
-        ],
-      );
+        ], ledgerType: LedgerType.payable);
       final receipts = Directory(p.join(documents.path, 'receipts'));
       await receipts.create();
       final receipt = File(p.join(receipts.path, 'receipt.jpg'));
@@ -233,11 +233,10 @@ void main() {
         merchantId: merchant.id,
         amount: 200,
         description: 'Original payment',
-        receiptPath: 'receipt.jpg',
-      );
+        receiptPath: 'receipt.jpg', ledgerType: LedgerType.payable);
 
       final backupPath = await backupService.createLocalBackup();
-      await merchants.create('Temporary Store');
+      await merchants.create('Temporary Store', ledgerType: LedgerType.payable);
       await receipt.writeAsBytes([1, 1, 1]);
 
       final generationBeforeRestore = databaseGeneration.value;
@@ -245,9 +244,9 @@ void main() {
       expect(databaseGeneration.value, generationBeforeRestore + 1);
       database = AppDatabase(NativeDatabase(databaseFile));
 
-      final restoredMerchants = await MerchantRepository(database).getAll();
+      final restoredMerchants = await MerchantRepository(database).getAll(ledgerType: LedgerType.payable);
       expect(restoredMerchants.map((item) => item.name), ['Round Trip Store']);
-      final restoredDebts = await DebtRepository(database).getAll();
+      final restoredDebts = await DebtRepository(database).getAll(ledgerType: LedgerType.payable);
       expect(restoredDebts.single.amount, 750);
       expect(restoredDebts.single.description, 'Original debt');
       final restoredItems = await DebtRepository(
@@ -255,7 +254,7 @@ void main() {
       ).getItemsForDebt(restoredDebts.single.id);
       expect(restoredItems.map((item) => item.name), ['Tea']);
       expect(restoredItems.single.lineTotal, 750);
-      final restoredPayments = await PaymentRepository(database).getAll();
+      final restoredPayments = await PaymentRepository(database).getAll(ledgerType: LedgerType.payable);
       expect(restoredPayments.single.receiptPath, 'receipt.jpg');
       expect(restoredPayments.single.description, 'Original payment');
       expect(await receipt.readAsBytes(), [2, 4, 6, 8]);
@@ -265,13 +264,12 @@ void main() {
   test('backup and restore preserve archived batches and receipts', () async {
     final merchant = await MerchantRepository(
       database,
-    ).create('Archived Backup Store');
+    ).create('Archived Backup Store', ledgerType: LedgerType.payable);
     await DebtRepository(database).create(
       merchantId: merchant.id,
       amount: 125,
       description: 'Archived debt',
-      transactionDate: DateTime(2020, 8, 1),
-    );
+      transactionDate: DateTime(2020, 8, 1), ledgerType: LedgerType.payable);
     final receipts = Directory(p.join(documents.path, 'receipts'));
     await receipts.create();
     final receipt = File(p.join(receipts.path, 'archived.jpg'));
@@ -281,18 +279,16 @@ void main() {
       amount: 125,
       description: 'Archived payment',
       receiptPath: 'archived.jpg',
-      transactionDate: DateTime(2020, 8, 2),
-    );
+      transactionDate: DateTime(2020, 8, 2), ledgerType: LedgerType.payable);
     final archive = ArchiveRepository(database);
     final preview = await archive.previewSettlement(
       merchantId: merchant.id,
-      paymentId: payment.id,
-    );
-    final batch = await archive.archiveSettlement(preview!);
+      paymentId: payment.id, ledgerType: LedgerType.payable);
+    final batch = await archive.archiveSettlement(preview!, ledgerType: LedgerType.payable);
     final backupPath = await backupService.createLocalBackup();
 
-    await archive.restoreBatch(batch.id);
-    await MerchantRepository(database).create('Temporary Store');
+    await archive.restoreBatch(batch.id, ledgerType: LedgerType.payable);
+    await MerchantRepository(database).create('Temporary Store', ledgerType: LedgerType.payable);
     await receipt.writeAsBytes([0, 0, 0]);
 
     await backupService.restoreFromFile(File(backupPath));
@@ -308,7 +304,7 @@ void main() {
     expect(restoredPayment.single.archiveBatchId, batch.id);
     expect(restoredPayment.single.receiptPath, 'archived.jpg');
     expect(
-      await DebtRepository(database).getAll(),
+      await DebtRepository(database).getAll(ledgerType: LedgerType.payable),
       isEmpty,
       reason: 'Archived debts are not returned by active record queries',
     );
@@ -400,15 +396,15 @@ void main() {
     await backupService.restoreFromFile(oldBackupFile);
     database = AppDatabase(NativeDatabase(databaseFile));
 
-    final debt = (await DebtRepository(database).getAll()).single;
-    final payment = (await PaymentRepository(database).getAll()).single;
+    final debt = (await DebtRepository(database).getAll(ledgerType: LedgerType.payable)).single;
+    final payment = (await PaymentRepository(database).getAll(ledgerType: LedgerType.payable)).single;
     expect(debt.amount, 75);
     expect(debt.archiveBatchId, isNull);
     expect(debt.archivedAt, isNull);
     expect(payment.amount, 25);
     expect(payment.archiveBatchId, isNull);
     expect(payment.archivedAt, isNull);
-    expect(await ArchiveRepository(database).batchCount(), 0);
+    expect(await ArchiveRepository(database).batchCount(ledgerType: LedgerType.payable), 0);
     final version = await database
         .customSelect('PRAGMA user_version')
         .getSingle();

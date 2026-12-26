@@ -1,7 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/utils/app_motion.dart';
+import '../../core/navigation/start_tab_service.dart';
+import '../../core/domain/ledger_type.dart';
+import '../localization/app_localizations.dart';
+import '../../core/widgets/empty_state.dart';
+import '../../features/stats/presentation/stats_screen.dart';
 import '../../features/archive/presentation/archive_batch_screen.dart';
 import '../../features/archive/presentation/archive_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -32,6 +38,40 @@ abstract final class AppRouter {
       return null;
     },
     routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            _LedgerShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/',
+                name: 'payable-dashboard',
+                pageBuilder: (context, state) => AppMotion.fadeThroughPage(
+                  context: context,
+                  state: state,
+                  child: const DashboardScreen(ledgerType: LedgerType.payable),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/customers',
+                name: 'receivable-dashboard',
+                pageBuilder: (context, state) => AppMotion.fadeThroughPage(
+                  context: context,
+                  state: state,
+                  child: const DashboardScreen(
+                    ledgerType: LedgerType.receivable,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(
         path: '/onboarding',
         name: 'onboarding',
@@ -41,15 +81,6 @@ abstract final class AppRouter {
           child: OnboardingScreen(
             replay: state.uri.queryParameters['replay'] == 'true',
           ),
-        ),
-      ),
-      GoRoute(
-        path: '/',
-        name: 'dashboard',
-        pageBuilder: (context, state) => AppMotion.fadeThroughPage(
-          context: context,
-          state: state,
-          child: const DashboardScreen(),
         ),
       ),
       GoRoute(
@@ -169,6 +200,15 @@ abstract final class AppRouter {
         ),
       ),
       GoRoute(
+        path: '/stats',
+        name: 'stats',
+        pageBuilder: (context, state) => AppMotion.fadeThroughPage(
+          context: context,
+          state: state,
+          child: const StatsScreen(),
+        ),
+      ),
+      GoRoute(
         path: '/settings/archive',
         name: 'archive',
         pageBuilder: (context, state) => AppMotion.fadeThroughPage(
@@ -190,4 +230,56 @@ abstract final class AppRouter {
       ),
     ],
   );
+
+  static Future<void> setInitialLocationForPreference() async {
+    final initialIndex = await StartTabService.initialTabIndex();
+    if (initialIndex == 1) {
+      router.go('/customers');
+    } else {
+      router.go('/');
+    }
+  }
+}
+
+class _LedgerShell extends StatelessWidget {
+  const _LedgerShell({required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return PopScope(
+      canPop: navigationShell.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && navigationShell.currentIndex == 1) {
+          navigationShell.goBranch(0);
+          StartTabService.saveLastUsedTab(0);
+        }
+      },
+      child: Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: (index) {
+            StartTabService.saveLastUsedTab(index);
+            navigationShell.goBranch(
+              index,
+              initialLocation: index == navigationShell.currentIndex,
+            );
+          },
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.store_outlined),
+              label: l10n.merchants,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.people_outline),
+              label: l10n.customers,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

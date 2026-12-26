@@ -8,6 +8,7 @@ import '../../merchants/data/merchant_repository.dart';
 import '../../payments/data/payment_repository.dart';
 import '../../ledger/data/active_record_query.dart';
 import '../domain/recent_operation.dart';
+import 'package:daftari/core/domain/ledger_type.dart';
 
 class DashboardState {
   const DashboardState({
@@ -72,31 +73,34 @@ class DashboardCubit extends Cubit<DashboardState> {
     required this.paymentRepository,
     required this.merchantRepository,
     required this.backupService,
+    required this.ledgerType,
   }) : super(const DashboardState.loading());
 
   final DebtRepository debtRepository;
   final PaymentRepository paymentRepository;
   final MerchantRepository merchantRepository;
   final BackupService backupService;
+  final LedgerType ledgerType;
 
   Future<void> load() async {
     if (state.isLoading || state.error != null) {
       emit(const DashboardState.loading());
     }
     try {
-      final merchants = await merchantRepository.getAll().timeout(
-        const Duration(seconds: 15),
-      );
-      final debts = await debtRepository.getAll().timeout(
-        const Duration(seconds: 15),
-      );
-      final payments = await paymentRepository.getAll().timeout(
-        const Duration(seconds: 15),
-      );
+      final merchants = await merchantRepository
+          .getAll(ledgerType: ledgerType)
+          .timeout(const Duration(seconds: 15));
+      final debts = await debtRepository
+          .getAll(ledgerType: ledgerType)
+          .timeout(const Duration(seconds: 15));
+      final payments = await paymentRepository
+          .getAll(ledgerType: ledgerType)
+          .timeout(const Duration(seconds: 15));
       final balances = merchantRepository.calculateBalances(
         merchants: merchants,
         debts: debts,
         payments: payments,
+        ledgerType: ledgerType,
       );
 
       var totalDebts = 0;
@@ -155,7 +159,10 @@ class DashboardCubit extends Cubit<DashboardState> {
             debts: debts,
             payments: payments,
           ),
-          mostIndebtedMerchants: merchantRepository.mostIndebted(balances),
+          mostIndebtedMerchants: merchantRepository.mostIndebted(
+            balances,
+            ledgerType: ledgerType,
+          ),
           recentOperations: recent.take(10).toList(growable: false),
           incompleteDebts: debts
               .where((debt) => debt.amount == 0)
@@ -169,5 +176,4 @@ class DashboardCubit extends Cubit<DashboardState> {
       emit(DashboardState.failure(error));
     }
   }
-
 }
