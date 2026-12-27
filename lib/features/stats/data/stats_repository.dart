@@ -81,7 +81,7 @@ class StatsRepository {
   Future<StatsMonthValues> monthValues(DateTime month) async {
     final prefix =
         '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}';
-    int sum(String table, String ledger) async {
+    Future<int> sum(String table, String ledger) async {
       final row = await database
           .customSelect(
             '''

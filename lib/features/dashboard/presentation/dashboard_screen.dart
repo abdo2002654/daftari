@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../app/presentation/ledger_presentation.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/app_motion.dart';
@@ -71,6 +72,7 @@ class _DashboardViewState extends State<_DashboardView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final presentation = LedgerPresentation.of(context);
     return Scaffold(
       // appbar
       appBar: AppBar(
@@ -276,7 +278,10 @@ class _DashboardViewState extends State<_DashboardView> {
                               ? Color(0xFFF1F5F9)
                               : Colors.white,
                         ),
-                        onTap: () => _pushAndReload(context, '/merchants'),
+                        onTap: () => _pushAndReload(
+                          context,
+                          '/merchants?ledger=${widget.ledgerType.databaseName}',
+                        ),
                       ),
                     ),
                     if (state.incompleteDebts.isNotEmpty)
@@ -316,10 +321,15 @@ class _DashboardViewState extends State<_DashboardView> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            onPressed: () =>
-                                _pushAndReload(context, '/debts/new'),
+                            onPressed: () => _pushAndReload(
+                              context,
+                              '/debts/new?ledger=${widget.ledgerType.databaseName}',
+                            ),
                             child: Text(
-                              l10n.addDebt,
+                              presentation.addDebtLabel(
+                                l10n,
+                                widget.ledgerType,
+                              ),
                               style: TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
@@ -345,10 +355,15 @@ class _DashboardViewState extends State<_DashboardView> {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             ),
-                            onPressed: () =>
-                                _pushAndReload(context, '/payments/new'),
+                            onPressed: () => _pushAndReload(
+                              context,
+                              '/payments/new?ledger=${widget.ledgerType.databaseName}',
+                            ),
                             child: Text(
-                              l10n.addPayment,
+                              presentation.addPaymentLabel(
+                                l10n,
+                                widget.ledgerType,
+                              ),
                               style: TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
@@ -453,9 +468,13 @@ class _DashboardViewState extends State<_DashboardView> {
                                 ? Color(0xFFFDE68A)
                                 : Color(0xFFD97706),
                           ),
-                          onPressed: () =>
-                              _pushAndReload(context, '/debts/new'),
-                          child: Text(l10n.startNewDebt),
+                          onPressed: () => _pushAndReload(
+                            context,
+                            '/debts/new?ledger=${widget.ledgerType.databaseName}',
+                          ),
+                          child: Text(
+                            presentation.addDebtLabel(l10n, widget.ledgerType),
+                          ),
                         ),
                       ],
                     ),

@@ -371,6 +371,12 @@ abstract class AppLocalizations {
   /// **'اللغة'**
   String get language;
 
+  /// No description provided for @storeName.
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المتجر'**
+  String get storeName;
+
   /// No description provided for @theme.
   ///
   /// In ar, this message translates to:

@@ -22,6 +22,7 @@ class MerchantsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
+      key: ValueKey(ledgerType),
       create: (_) => MerchantsCubit(
         getIt<MerchantRepository>(),
         getIt<DebtRepository>(),
@@ -108,9 +109,13 @@ class _MerchantsViewState extends State<_MerchantsView> {
                                 ? Color(0xFFFDE68A)
                                 : Color(0xFFD97706),
                           ),
-                          onPressed: () =>
-                              _pushAndReload(context, '/debts/new'),
-                          child: Text(l10n.startNewDebt),
+                          onPressed: () => _pushAndReload(
+                            context,
+                            '/debts/new?ledger=${widget.ledgerType.databaseName}',
+                          ),
+                          child: Text(
+                            presentation.addDebtLabel(l10n, widget.ledgerType),
+                          ),
                         ),
                       ],
                     ),

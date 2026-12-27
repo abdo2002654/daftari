@@ -5,7 +5,7 @@ String? normalizePhoneNumber(
   String countryCode = defaultCountryCode,
 }) {
   var digits = input
-      .replaceAll(
+      .replaceAllMapped(
         RegExp(r'[٠-٩]'),
         (match) => '${match.group(0)!.codeUnitAt(0) - 0x0660}',
       )

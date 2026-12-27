@@ -147,6 +147,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get language => 'اللغة';
 
   @override
+  String get storeName => 'اسم المتجر';
+
+  @override
   String get theme => 'المظهر';
 
   @override

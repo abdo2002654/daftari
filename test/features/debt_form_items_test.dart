@@ -37,7 +37,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Current Store', ledgerType: LedgerType.payable);
+    final merchant = await merchants.create(
+      'Current Store',
+      ledgerType: LedgerType.payable,
+    );
     await tester.pumpWidget(_app(merchant.id));
     await tester.pumpAndSettle();
 
@@ -91,7 +94,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Edit Store', ledgerType: LedgerType.payable);
+    final merchant = await merchants.create(
+      'Edit Store',
+      ledgerType: LedgerType.payable,
+    );
     await tester.pumpWidget(_app(merchant.id));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تفاصيل المنتجات (اختياري)'));
@@ -101,8 +107,13 @@ void main() {
       'Tea',
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('حفظ'));
-    await tester.tap(find.text('حفظ'));
+    final submitButton = find.byKey(const Key('debt-form-submit-button'));
+    await tester.scrollUntilVisible(
+      submitButton,
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(submitButton);
     await tester.pumpAndSettle();
     expect(find.text('أضف المنتج أو امسح الحقول'), findsOneWidget);
 
@@ -152,8 +163,15 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final merchant = await merchants.create('Legacy Store', ledgerType: LedgerType.payable);
-    final debt = await debts.create(merchantId: merchant.id, amount: 500, ledgerType: LedgerType.payable);
+    final merchant = await merchants.create(
+      'Legacy Store',
+      ledgerType: LedgerType.payable,
+    );
+    final debt = await debts.create(
+      merchantId: merchant.id,
+      amount: 500,
+      ledgerType: LedgerType.payable,
+    );
     await tester.pumpWidget(_app(merchant.id, debtId: debt.id));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تفاصيل المنتجات (اختياري)'));
@@ -211,6 +229,10 @@ Widget _app(int merchantId, {int? debtId}) {
       ).copyWith(textScaler: const TextScaler.linear(1.5)),
       child: child!,
     ),
-    home: DebtFormScreen(merchantId: merchantId, debtId: debtId),
+    home: DebtFormScreen(
+      merchantId: merchantId,
+      debtId: debtId,
+      ledgerType: LedgerType.payable,
+    ),
   );
 }

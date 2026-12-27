@@ -13,6 +13,7 @@ import 'package:daftari/features/merchants/data/merchant_repository.dart';
 import 'package:daftari/features/onboarding/data/onboarding_service.dart';
 import 'package:daftari/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:daftari/features/payments/data/payment_repository.dart';
+import 'package:daftari/features/settings/presentation/settings_screen.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -95,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome to Daftari'), findsOneWidget);
 
-    for (var page = 0; page < 3; page++) {
+    for (var page = 0; page < 4; page++) {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
@@ -139,7 +140,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await launchApp(tester, onboardingDone: false, languageCode: 'ar');
-    for (var page = 0; page < 3; page++) {
+    for (var page = 0; page < 4; page++) {
       await tester.tap(find.text('التالي'));
       await tester.pumpAndSettle();
     }
@@ -159,6 +160,28 @@ void main() {
 
     expect(await OnboardingService().isDone(), isTrue);
     expect(find.text('Merchants · 0'), findsOneWidget);
+  });
+
+  testWidgets('onboarding opens the selected start tab', (tester) async {
+    await launchApp(tester, onboardingDone: false, languageCode: 'en');
+
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Customers'));
+    await tester.pumpAndSettle();
+    for (var page = 0; page < 2; page++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+
+    expect(
+      AppRouter.router.routeInformationProvider.value.uri.path,
+      '/customers',
+    );
   });
 
   testWidgets('a completed onboarding route redirects to the dashboard', (
@@ -191,6 +214,17 @@ void main() {
     AppRouter.router.go('/settings');
     await tester.pumpAndSettle();
 
+    final settingsScrollableAfterReturn = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('User guide'),
+      300,
+      scrollable: settingsScrollableAfterReturn,
+    );
     await tester.tap(find.text('User guide'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome to Daftari'), findsOneWidget);
@@ -201,9 +235,20 @@ void main() {
     expect(find.text('Settings'), findsOneWidget);
     expect(await OnboardingService().isDone(), isTrue);
 
+    final settingsScrollable = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('User guide'),
+      300,
+      scrollable: settingsScrollable,
+    );
     await tester.tap(find.text('User guide'));
     await tester.pumpAndSettle();
-    for (var page = 0; page < 3; page++) {
+    for (var page = 0; page < 4; page++) {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
@@ -275,7 +320,7 @@ void main() {
     await launchApp(tester, onboardingDone: false, languageCode: 'en');
     expect(tester.takeException(), isNull);
 
-    for (var page = 0; page < 3; page++) {
+    for (var page = 0; page < 4; page++) {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

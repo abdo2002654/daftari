@@ -58,7 +58,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (widget.replay) {
         context.pop<void>();
       } else {
-        context.go('/');
+        await AppRouter.setInitialLocationForPreference(force: true);
       }
     } catch (error, stackTrace) {
       FlutterError.reportError(

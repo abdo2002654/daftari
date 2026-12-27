@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../app/presentation/ledger_presentation.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/storage/receipt_service.dart';
@@ -28,20 +29,13 @@ import 'rename_merchant_dialog.dart';
 import 'package:daftari/core/domain/ledger_type.dart';
 
 class MerchantDetailScreen extends StatelessWidget {
-  const MerchantDetailScreen({
-    super.key,
-    required this.merchantId,
-    this.ledgerType,
-  });
+  const MerchantDetailScreen({super.key, required this.merchantId});
 
   final int merchantId;
-  final LedgerType? ledgerType;
 
   @override
   Widget build(BuildContext context) {
-    if (ledgerType != null) {
-      return _buildForLedger(context, ledgerType!);
-    }
+    final l10n = AppLocalizations.of(context)!;
     return FutureBuilder<Merchant?>(
       future: getIt<MerchantRepository>().getById(merchantId),
       builder: (context, snapshot) {
@@ -52,11 +46,14 @@ class MerchantDetailScreen extends StatelessWidget {
         }
         final merchant = snapshot.data;
         if (snapshot.hasError || merchant == null) {
-          return const Scaffold(
-            body: Center(child: Text('Unable to determine merchant ledger')),
-          );
+          return Scaffold(body: Center(child: Text(l10n.recordsLoadFailed)));
         }
-        final resolvedLedger = LedgerType.fromDatabaseName(merchant.ledgerType);
+        final resolvedLedger = LedgerType.tryFromDatabaseName(
+          merchant.ledgerType,
+        );
+        if (snapshot.hasError || resolvedLedger == null) {
+          return Scaffold(body: Center(child: Text(l10n.recordsLoadFailed)));
+        }
         return _buildForLedger(context, resolvedLedger);
       },
     );
@@ -100,6 +97,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final presentation = LedgerPresentation.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -219,7 +217,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
                         '/debts/new?merchantId=$merchantId',
                       ),
                       child: Text(
-                        l10n.addDebt,
+                        presentation.addDebtLabel(l10n, widget.ledgerType),
                         style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
@@ -248,7 +246,7 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
                         '/payments/new?merchantId=$merchantId',
                       ),
                       child: Text(
-                        l10n.addPayment,
+                        presentation.addPaymentLabel(l10n, widget.ledgerType),
                         style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
@@ -312,8 +310,13 @@ class _MerchantDetailViewState extends State<_MerchantDetailView> {
                               ? Color(0xFFFDE68A)
                               : Color(0xFFD97706),
                         ),
-                        onPressed: () => _pushAndReload(context, '/debts/new'),
-                        child: Text(l10n.startNewDebt),
+                        onPressed: () => _pushAndReload(
+                          context,
+                          '/debts/new?ledger=${widget.ledgerType.databaseName}',
+                        ),
+                        child: Text(
+                          presentation.addDebtLabel(l10n, widget.ledgerType),
+                        ),
                       ),
                     ],
                   ),

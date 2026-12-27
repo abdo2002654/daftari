@@ -173,7 +173,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('بيع بالآجل'), findsOneWidget);
+    expect(find.text('بيع آجل'), findsOneWidget);
     expect(find.text('Receivable Customer'), findsOneWidget);
   });
 

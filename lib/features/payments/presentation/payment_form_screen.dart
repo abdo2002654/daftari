@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/presentation/ledger_presentation.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/storage/receipt_service.dart';
@@ -23,9 +24,9 @@ import '../../../core/utils/phone_number_normalizer.dart';
 class PaymentFormScreen extends StatefulWidget {
   const PaymentFormScreen({
     super.key,
+    required this.ledgerType,
     this.merchantId,
     this.paymentId,
-    this.ledgerType = LedgerType.payable,
   });
 
   final int? merchantId;
@@ -226,9 +227,14 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final presentation = LedgerPresentation.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.paymentId == null ? l10n.addPayment : l10n.edit),
+        title: Text(
+          widget.paymentId == null
+              ? presentation.addPaymentLabel(l10n, widget.ledgerType)
+              : l10n.edit,
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -421,6 +427,7 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
+            key: const Key('payment-form-submit-button'),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
             ),
@@ -439,7 +446,11 @@ class _PaymentFormScreenState extends State<PaymentFormScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.check_rounded),
-            label: Text(l10n.save),
+            label: Text(
+              widget.paymentId == null
+                  ? presentation.addPaymentLabel(l10n, widget.ledgerType)
+                  : l10n.save,
+            ),
           ),
         ],
       ),

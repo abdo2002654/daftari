@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/presentation/ledger_presentation.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/utils/app_motion.dart';
@@ -22,9 +23,9 @@ import '../../../core/utils/phone_number_normalizer.dart';
 class DebtFormScreen extends StatefulWidget {
   const DebtFormScreen({
     super.key,
+    required this.ledgerType,
     this.merchantId,
     this.debtId,
-    this.ledgerType = LedgerType.payable,
   });
 
   final int? merchantId;
@@ -452,9 +453,14 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final presentation = LedgerPresentation.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.debtId == null ? l10n.addDebt : l10n.edit),
+        title: Text(
+          widget.debtId == null
+              ? presentation.addDebtLabel(l10n, widget.ledgerType)
+              : l10n.edit,
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -771,6 +777,7 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
+            key: const Key('debt-form-submit-button'),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
             ),
@@ -789,7 +796,11 @@ class _DebtFormScreenState extends State<DebtFormScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.check_rounded),
-            label: Text(l10n.save),
+            label: Text(
+              widget.debtId == null
+                  ? presentation.addDebtLabel(l10n, widget.ledgerType)
+                  : l10n.save,
+            ),
           ),
         ],
       ),

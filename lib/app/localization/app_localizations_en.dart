@@ -147,6 +147,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get language => 'Language';
 
   @override
+  String get storeName => 'Store name';
+
+  @override
   String get theme => 'Theme';
 
   @override

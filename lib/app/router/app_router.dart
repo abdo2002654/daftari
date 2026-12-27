@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/app_motion.dart';
 import '../../core/navigation/start_tab_service.dart';
 import '../../core/domain/ledger_type.dart';
+import '../../core/di/service_locator.dart';
 import '../localization/app_localizations.dart';
-import '../../core/widgets/empty_state.dart';
 import '../../features/stats/presentation/stats_screen.dart';
 import '../../features/archive/presentation/archive_batch_screen.dart';
 import '../../features/archive/presentation/archive_screen.dart';
@@ -20,6 +20,9 @@ import '../../features/merchants/presentation/merchants_screen.dart';
 import '../../features/merchants/presentation/merchant_detail_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transaction_detail_screen.dart';
+import '../../features/debts/data/debt_repository.dart';
+import '../../features/payments/data/payment_repository.dart';
+import '../../features/merchants/data/merchant_repository.dart';
 
 abstract final class AppRouter {
   static final ValueNotifier<bool> onboardingDone = ValueNotifier(true);
@@ -89,7 +92,13 @@ abstract final class AppRouter {
         pageBuilder: (context, state) => AppMotion.fadeThroughPage(
           context: context,
           state: state,
-          child: const MerchantsScreen(),
+          child: MerchantsScreen(
+            ledgerType:
+                LedgerType.tryFromDatabaseName(
+                  state.uri.queryParameters['ledger'],
+                ) ??
+                LedgerType.payable,
+          ),
         ),
       ),
       GoRoute(
@@ -152,7 +161,15 @@ abstract final class AppRouter {
           final merchantId = int.tryParse(
             state.uri.queryParameters['merchantId'] ?? '',
           );
-          return DebtFormScreen(merchantId: merchantId);
+          final ledgerName = state.uri.queryParameters['ledger'];
+          return _LedgerResolvedForm(
+            resolve: () => _resolveDebtFormLedger(
+              merchantId: merchantId,
+              ledgerName: ledgerName,
+            ),
+            builder: (ledgerType) =>
+                DebtFormScreen(merchantId: merchantId, ledgerType: ledgerType),
+          );
         },
       ),
       GoRoute(
@@ -163,7 +180,15 @@ abstract final class AppRouter {
           final merchantId = int.tryParse(
             state.uri.queryParameters['merchantId'] ?? '',
           );
-          return DebtFormScreen(debtId: debtId, merchantId: merchantId);
+          return _LedgerResolvedForm(
+            resolve: () =>
+                _resolveDebtFormLedger(debtId: debtId, merchantId: merchantId),
+            builder: (ledgerType) => DebtFormScreen(
+              debtId: debtId,
+              merchantId: merchantId,
+              ledgerType: ledgerType,
+            ),
+          );
         },
       ),
       GoRoute(
@@ -173,7 +198,17 @@ abstract final class AppRouter {
           final merchantId = int.tryParse(
             state.uri.queryParameters['merchantId'] ?? '',
           );
-          return PaymentFormScreen(merchantId: merchantId);
+          final ledgerName = state.uri.queryParameters['ledger'];
+          return _LedgerResolvedForm(
+            resolve: () => _resolvePaymentFormLedger(
+              merchantId: merchantId,
+              ledgerName: ledgerName,
+            ),
+            builder: (ledgerType) => PaymentFormScreen(
+              merchantId: merchantId,
+              ledgerType: ledgerType,
+            ),
+          );
         },
       ),
       GoRoute(
@@ -184,9 +219,16 @@ abstract final class AppRouter {
           final merchantId = int.tryParse(
             state.uri.queryParameters['merchantId'] ?? '',
           );
-          return PaymentFormScreen(
-            paymentId: paymentId,
-            merchantId: merchantId,
+          return _LedgerResolvedForm(
+            resolve: () => _resolvePaymentFormLedger(
+              paymentId: paymentId,
+              merchantId: merchantId,
+            ),
+            builder: (ledgerType) => PaymentFormScreen(
+              paymentId: paymentId,
+              merchantId: merchantId,
+              ledgerType: ledgerType,
+            ),
           );
         },
       ),
@@ -231,13 +273,94 @@ abstract final class AppRouter {
     ],
   );
 
-  static Future<void> setInitialLocationForPreference() async {
+  static Future<void> setInitialLocationForPreference({
+    bool force = false,
+  }) async {
     final initialIndex = await StartTabService.initialTabIndex();
+    if (!force && router.routeInformationProvider.value.uri.path != '/') {
+      return;
+    }
     if (initialIndex == 1) {
       router.go('/customers');
     } else {
       router.go('/');
     }
+  }
+}
+
+Future<LedgerType?> _resolveDebtFormLedger({
+  int? debtId,
+  int? merchantId,
+  String? ledgerName,
+}) async {
+  if (debtId != null) {
+    final debt = await getIt<DebtRepository>().getByIdAcrossLedgers(debtId);
+    if (debt == null) return null;
+    merchantId = debt.merchantId;
+  }
+  if (merchantId != null) {
+    final merchant = await getIt<MerchantRepository>().getById(merchantId);
+    return LedgerType.tryFromDatabaseName(merchant?.ledgerType);
+  }
+  return LedgerType.tryFromDatabaseName(ledgerName);
+}
+
+Future<LedgerType?> _resolvePaymentFormLedger({
+  int? paymentId,
+  int? merchantId,
+  String? ledgerName,
+}) async {
+  if (paymentId != null) {
+    final payment = await getIt<PaymentRepository>().getByIdAcrossLedgers(
+      paymentId,
+    );
+    if (payment == null) return null;
+    merchantId = payment.merchantId;
+  }
+  if (merchantId != null) {
+    final merchant = await getIt<MerchantRepository>().getById(merchantId);
+    return LedgerType.tryFromDatabaseName(merchant?.ledgerType);
+  }
+  return LedgerType.tryFromDatabaseName(ledgerName);
+}
+
+class _LedgerResolvedForm extends StatefulWidget {
+  const _LedgerResolvedForm({required this.resolve, required this.builder});
+
+  final Future<LedgerType?> Function() resolve;
+  final Widget Function(LedgerType ledgerType) builder;
+
+  @override
+  State<_LedgerResolvedForm> createState() => _LedgerResolvedFormState();
+}
+
+class _LedgerResolvedFormState extends State<_LedgerResolvedForm> {
+  late final Future<LedgerType?> _ledger;
+
+  @override
+  void initState() {
+    super.initState();
+    _ledger = widget.resolve();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FutureBuilder<LedgerType?>(
+      future: _ledger,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final ledgerType = snapshot.data;
+        if (snapshot.hasError || ledgerType == null) {
+          return Scaffold(body: Center(child: Text(l10n.recordsLoadFailed)));
+        }
+        return widget.builder(ledgerType);
+      },
+    );
   }
 }
 

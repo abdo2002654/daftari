@@ -46,6 +46,7 @@
   "positiveAmountRequired": "Enter an amount greater than zero",
   "comingSoon": "Coming soon",
   "language": "Language",
+  "storeName": "Store name",
   "theme": "Theme",
   "systemTheme": "system",
   "lightTheme": "Light",
